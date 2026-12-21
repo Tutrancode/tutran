@@ -108,7 +108,7 @@ with tab_scan:
                 scan_results.append({"Mã": sym, "Giá": round(sdf.iloc[-1]['close'], 2), "Tín hiệu Robot": sig_label, "Pha Thị Trường": sdash["Pha thị trường"], "Xác suất T+": sdash["st_prob_num"], "Vùng Giá Mua": sdash["Vùng giá mua"], "MCDX Lập|Cơ|Cá": sdash["MCDX Lập|Cơ|Cá"], "Vol (20p)": sdash["Vol phiên (20p)"]})
         except Exception:
             pass
-            prog.progress((idx + 1) / len(watch_list))
+                prog.progress((idx + 1) / len(watch_list))
 prog.empty()
 if scan_results:
 res_df = pd.DataFrame(scan_results)
