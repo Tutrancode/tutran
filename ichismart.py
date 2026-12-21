@@ -23,9 +23,9 @@ ALL_MARKET_TICKERS = sorted(list(set([sym for syms in MARKET_SECTORS.values() fo
 def fetch_vn_stock(ticker, resolution):
     to_ts = int(datetime.now().timestamp())
     from_ts = int((datetime.now() - timedelta(days=480)).timestamp())
-    host = "dchart-api" + ".vndirect" + ".com.vn"
-    path = "/dchart/history?resolution=" + resolution + "&symbol=" + ticker + "&from=" + str(from_ts) + "&to=" + str(to_ts)
-    req = urllib.request.Request("https://" + host + path, headers={'User-Agent': 'Mozilla/5.0'})
+    host = "https://vndirect.com.vn"
+    path = f"/dchart/history?resolution={resolution}&symbol={ticker}&from={from_ts}&to={to_ts}"
+    req = urllib.request.Request(f"https://{host}{path}", headers={'User-Agent': 'Mozilla/5.0'})
     with urllib.request.urlopen(req, timeout=10) as resp:
         data = json.loads(resp.read().decode())
     if data.get('s') != 'ok' or not data.get('t'):
