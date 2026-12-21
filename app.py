@@ -27,8 +27,8 @@ with st.sidebar:
 def fetch_vn_stock(ticker, resolution):
     to_ts = int(datetime.now().timestamp())
     from_ts = int((datetime.now() - timedelta(days=450)).timestamp())
-    url = f"https://vndirect.com.vn{resolution}&symbol={ticker}&from={from_ts}&to={to_ts}"
-    req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+    api_url = "https://vndirect.com.vn" + resolution + "&symbol=" + ticker + "&from=" + str(from_ts) + "&to=" + str(to_ts)
+    req = urllib.request.Request(api_url, headers={'User-Agent': 'Mozilla/5.0'})
     with urllib.request.urlopen(req, timeout=15) as resp:
         data = json.loads(resp.read().decode())
     if data.get('s') != 'ok' or not data.get('t'):
