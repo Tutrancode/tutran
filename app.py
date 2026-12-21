@@ -27,7 +27,9 @@ with st.sidebar:
 def fetch_vn_stock(ticker, resolution):
     to_ts = int(datetime.now().timestamp())
     from_ts = int((datetime.now() - timedelta(days=450)).timestamp())
-    api_url = "https://vndirect.com.vn" + resolution + "&symbol=" + ticker + "&from=" + str(from_ts) + "&to=" + str(to_ts)
+    host = "dchart-api" + ".vndirect" + ".com.vn"
+    path = "/dchart/history?resolution=" + resolution + "&symbol=" + ticker + "&from=" + str(from_ts) + "&to=" + str(to_ts)
+    api_url = "https://" + host + path
     req = urllib.request.Request(api_url, headers={'User-Agent': 'Mozilla/5.0'})
     with urllib.request.urlopen(req, timeout=15) as resp:
         data = json.loads(resp.read().decode())
