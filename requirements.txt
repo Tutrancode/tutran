@@ -1,1 +1,6 @@
 
+streamlit
+vnstock
+pandas
+ta
+plotly
