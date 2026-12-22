@@ -4,7 +4,7 @@ import plotly.graph_objects as go
 from ichismart import MARKET_SECTORS, ALL_MARKET_TICKERS, fetch_vn_stock, run_ichismart, scan_symbols_parallel
 
 st.set_page_config(page_title="ROBOT TÍN HIỆU", layout="wide", initial_sidebar_state="collapsed")
-st.markdown("<style>[data-testid='stSidebar']{background:#161d2f;color:#cbd5e1;}[data-testid='stSidebar'] *{color:#e2e8f0!important;}.brand-box{display:flex;align-items:center;gap:10px;padding:8px 0 14px 0;border-bottom:1px solid #2d3748;margin-bottom:12px;}.brand-logo{background:#ea580c;color:#fff!important;font-weight:800;font-size:18px;width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;}.kpi-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:8px;}@media(min-width:768px){.kpi-grid{grid-template-columns:repeat(4,1fr);}}.kpi-card{background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;}.kpi-title{font-size:11.5px;color:#64748b;}.kpi-val{font-size:21px;font-weight:700;color:#0f172a;}.kpi-sub{font-size:11px;color:#64748b;}.sig-buy{background:#10b981;color:#fff;padding:14px 16px;border-radius:8px;margin-bottom:10px;}.sig-sell{background:#ef4444;color:#fff;padding:14px 16px;border-radius:8px;margin-bottom:10px;}.sec-item{display:flex;justify-content:space-between;padding:7px 10px;border-bottom:1px solid #f1f5f9;font-size:12.5px;}</style>", unsafe_allow_html=True)
+st.markdown("<style>[data-testid='stSidebar']{background:#161d2f;color:#cbd5e1;}[data-testid='stSidebar'] *{color:#e2e8f0!important;}.brand-box{display:flex;align-items:center;gap:10px;padding:8px 0 14px 0;border-bottom:1px solid #2d3748;margin-bottom:12px;}.brand-logo{background:#ea580c;color:#fff!important;font-weight:800;font-size:18px;width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;}.kpi-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:8px;}@media(min-width:768px){.kpi-grid{grid-template-columns:repeat(4,1fr);}}.kpi-card{background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;}.kpi-title{font-size:11.5px;color:#64748b;}.kpi-val{font-size:21px;font-weight:700;color:#0f172a;}.kpi-sub{font-size:11px;color:#64748b;}.sig-buy{background:#10b981;color:#fff;padding:14px 16px;border-radius:8px;margin-bottom:10px;}.sig-sell{background:#ef4444;color:#fff;padding:14px 16px;border-radius:8px;margin-bottom:10px;}</style>", unsafe_allow_html=True)
 
 with st.sidebar:
     st.markdown("<div class='brand-box'><div class='brand-logo'>R</div><div><div style='font-weight:700;font-size:15px;'>ROBOT TÍN HIỆU</div><div style='font-size:11px;opacity:0.7;'>Tín hiệu mua bán tự động</div></div></div>", unsafe_allow_html=True)
@@ -113,6 +113,6 @@ else:
                     hdf['entry_date'] = hdf['entry_date'].dt.strftime('%d/%m/%y')
                     hdf.columns = ['Ngày', 'Mua', 'Bán/HT', 'Lãi%', 'TT']
                     st.dataframe(hdf, hide_index=True, width="stretch")
-                            with t_sec:
+            with t_sec:
                 sec_name = st.selectbox("Nhóm ngành:", list(MARKET_SECTORS.keys()), label_visibility="collapsed")
                 st.write(", ".join(MARKET_SECTORS[sec_name]))
