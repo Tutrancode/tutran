@@ -132,3 +132,4 @@ else:
             t_sig, t_sec = col_right.tabs(["Sổ lệnh", "Danh sách ngành"])
             with t_sig:
                 if trades:
+                        
