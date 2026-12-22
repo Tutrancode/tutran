@@ -55,7 +55,6 @@ def fetch_one(tk):
         fr_t = int((datetime.now() - timedelta(days=500)).timestamp())
         headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
         
-        # Nguồn 1: TCBS (Nhanh, không chặn IP nước ngoài của Streamlit Cloud)
         url_tcbs = f"https://apipubaws.tcbs.com.vn/stock-insight/v1/stock/bars-long-term?ticker={tk}&type=stock&resolution=D&from={fr_t}&to={to_t}"
         r = requests.get(url_tcbs, headers=headers, timeout=3)
         if r.status_code == 200:
@@ -70,7 +69,6 @@ def fetch_one(tk):
                 df["v"] = pd.to_numeric(df["volume"])
                 return tk, df[["t", "o", "h", "l", "c", "v"]].sort_values("t").reset_index(drop=True)
 
-        # Nguồn 2 (Dự phòng): VNDirect
         url_vnd = f"https://dchart-api.vndirect.com.vn/dchart/history?resolution=D&symbol={tk}&from={fr_t}&to={to_t}"
         r2 = requests.get(url_vnd, headers=headers, timeout=3).json()
         if r2.get("s") == "ok" and len(r2.get("c", [])) >= 240:
@@ -304,24 +302,15 @@ if rows:
     with c_right:
         st.markdown(f"<div class='{'sbox' if ch['type'] == 'MUA' else 'sbox-r'}'><div style='font-size:.8rem;opacity:.9'>Tín hiệu hiện tại</div><div style='font-size:1.35rem;font-weight:700'>ĐANG {ch['type']} @ {vn(ch['sp'], 2)}</div><div style='font-size:.8rem'>Từ {ch['dt']} ({vn(ch['pnl'], 2, '+' if ch['pnl'] >= 0 else '')}%)</div></div>", unsafe_allow_html=True)
         lr = ch["df"].iloc[-1]
-        st.markdown(
-            f"**📊 Thông số IchiSmart Pro**
-
-"
-            f"• **65 / 129 / 234:** {vn(lr['l1'], 2)} / {vn(lr['l2'], 2)} / {vn(lr['l3'], 2)}
-
-"
-            f"• **MCDX:** Lập {int(lr['bnk'])}% | Cơ {int(lr['hot'])}% | Cá {int(lr['ret'])}%
-
-"
-            f"• **RSI(14):** {vn(lr['rsi'], 1)} | **MACD:** {vn(lr['macd'], 2)}
-
-"
-            f"• **Mây Ichi:** {'Trên Mây 🟢' if lr['c'] > lr['cloud'] else 'Dưới Mây 🔴'}
-
-"
+        info_lines = [
+            "**📊 Thông số IchiSmart Pro**",
+            f"• **65 / 129 / 234:** {vn(lr['l1'], 2)} / {vn(lr['l2'], 2)} / {vn(lr['l3'], 2)}",
+            f"• **MCDX:** Lập {int(lr['bnk'])}% | Cơ {int(lr['hot'])}% | Cá {int(lr['ret'])}%",
+            f"• **RSI(14):** {vn(lr['rsi'], 1)} | **MACD:** {vn(lr['macd'], 2)}",
+            f"• **Mây Ichi:** {'Trên Mây 🟢' if lr['c'] > lr['cloud'] else 'Dưới Mây 🔴'}",
             f"• **SL (-6%) / TP (+12%):** {vn(ch['sp'] * 0.94, 2)} / {vn(ch['sp'] * 1.12, 2)}"
-        )
+        ]
+        st.markdown("\n\n".join(info_lines))
 else:
     if len(data_map) == 0:
         st.error("Máy chủ nước ngoài đang tạm nghẽn kết nối tới sàn VN. Hãy bấm nút '↻ Cập nhật' để thử lại.")
