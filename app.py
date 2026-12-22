@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 
 st.set_page_config(page_title="Robot Tín Hiệu - Bộ Lọc Cổ Phiếu", layout="wide")
 
-st.markdown("""<meta name="google" content="notranslate"><style>
+css = """<meta name="google" content="notranslate"><style>
 .stApp{background:#FFFFFF;color:#1F2937;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
 .block-container{padding-top:1.2rem;padding-bottom:2rem;max-width:1440px}
 div[data-testid="stHorizontalBlock"] .stButton>button{border-radius:20px;font-weight:600;font-size:.86rem;border:1px solid #E5E7EB;background:#F3F4F6;color:#374151}
@@ -30,7 +30,8 @@ div[data-testid="stHorizontalBlock"] .stButton>button[kind="primary"]{background
 .kpi-s{font-size:.75rem;color:#9CA3AF}
 .sbox{background:#10B981;color:#FFF;border-radius:10px;padding:14px 16px;margin-bottom:12px}
 .sbox-r{background:#EF4444;color:#FFF;border-radius:10px;padding:14px 16px;margin-bottom:12px}
-</style>""", unsafe_allow_html=True)
+</style>"""
+st.markdown(css, unsafe_allow_html=True)
 
 TICKERS = [
     'ACB','BID','CTG','MBB','TCB','VCB','VPB','STB','VIB','TPB','SSB','HDB','LPB','SHB','EIB','OCB','MSB','NAB','BAB',
@@ -131,8 +132,8 @@ def analyze_stock(tk):
 if "rb" not in st.session_state:
     st.session_state.rb = "Lướt sóng T+"
 
-st.markdown("### Bộ lọc cổ phiếu
-<div style='color:#6B7280;font-size:.88rem;margin-bottom:12px'>Mỗi robot một bảng lọc, quét trên giá thật. Chọn mã bên dưới để mở biểu đồ IchiSmart Pro.</div>", unsafe_allow_html=True)
+st.markdown("### Bộ lọc cổ phiếu")
+st.markdown("<div style='color:#6B7280;font-size:.88rem;margin-bottom:12px'>Mỗi robot một bảng lọc, quét trên giá thật. Chọn mã bên dưới để mở biểu đồ IchiSmart Pro.</div>", unsafe_allow_html=True)
 
 c1, c2, c3, _ = st.columns([1.3, 1.6, 1.7, 5])
 for col, name in zip([c1, c2, c3], ["Lướt sóng T+", "Cơ sở • VIP Trend", "Phái sinh • VIP Trend"]):
@@ -277,23 +278,11 @@ if rows:
     with c_right:
         st.markdown(f"<div class='{'sbox' if ch['type'] == 'MUA' else 'sbox-r'}'><div style='font-size:.8rem;opacity:.9'>Tín hiệu hiện tại</div><div style='font-size:1.35rem;font-weight:700'>ĐANG {ch['type']} @ {vn(ch['sp'], 2)}</div><div style='font-size:.8rem'>Từ {ch['dt']} ({vn(ch['pnl'], 2, '+' if ch['pnl'] >= 0 else '')}%)</div></div>", unsafe_allow_html=True)
         lr = ch["df"].iloc[-1]
-        st.markdown(
-            f"**📊 Thông số IchiSmart Pro**
-
-"
-            f"• **65 / 129 / 234:** {vn(lr['l1'], 2)} / {vn(lr['l2'], 2)} / {vn(lr['l3'], 2)}
-
-"
-            f"• **MCDX:** Lập {int(lr['bnk'])}% | Cơ {int(lr['hot'])}% | Cá {int(lr['ret'])}%
-
-"
-            f"• **RSI(14):** {vn(lr['rsi'], 1)} | **MACD:** {vn(lr['macd'], 2)}
-
-"
-            f"• **Mây Ichi:** {'Trên Mây 🟢' if lr['c'] > lr['cloud'] else 'Dưới Mây 🔴'}
-
-"
-            f"• **SL (-6%) / TP (+12%):** {vn(ch['sp'] * 0.94, 2)} / {vn(ch['sp'] * 1.12, 2)}"
-        )
+        st.markdown(f"**📊 Thông số IchiSmart Pro**")
+        st.markdown(f"• **65 / 129 / 234:** {vn(lr['l1'], 2)} / {vn(lr['l2'], 2)} / {vn(lr['l3'], 2)}")
+        st.markdown(f"• **MCDX:** Lập {int(lr['bnk'])}% | Cơ {int(lr['hot'])}% | Cá {int(lr['ret'])}%")
+        st.markdown(f"• **RSI(14):** {vn(lr['rsi'], 1)} | **MACD:** {vn(lr['macd'], 2)}")
+        st.markdown(f"• **Mây Ichi:** {'Trên Mây 🟢' if lr['c'] > lr['cloud'] else 'Dưới Mây 🔴'}")
+        st.markdown(f"• **SL (-6%) / TP (+12%):** {vn(ch['sp'] * 0.94, 2)} / {vn(ch['sp'] * 1.12, 2)}")
 else:
     st.info("Không có mã nào khớp điều kiện lọc hiện tại.")
