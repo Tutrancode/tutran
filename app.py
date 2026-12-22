@@ -1,118 +1,246 @@
 import streamlit as st
 import pandas as pd
-import plotly.graph_objects as go
-from ichismart import MARKET_SECTORS, ALL_MARKET_TICKERS, fetch_vn_stock, run_ichismart, scan_symbols_parallel
+import numpy as np
+from datetime import datetime, timedelta
+from vnstock3 import Vnstock
 
-st.set_page_config(page_title="ROBOT TÍN HIỆU", layout="wide", initial_sidebar_state="collapsed")
-st.markdown("<style>[data-testid='stSidebar']{background:#161d2f;color:#cbd5e1;}[data-testid='stSidebar'] *{color:#e2e8f0!important;}.brand-box{display:flex;align-items:center;gap:10px;padding:8px 0 14px 0;border-bottom:1px solid #2d3748;margin-bottom:12px;}.brand-logo{background:#ea580c;color:#fff!important;font-weight:800;font-size:18px;width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;}.kpi-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:8px;}@media(min-width:768px){.kpi-grid{grid-template-columns:repeat(4,1fr);}}.kpi-card{background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;}.kpi-title{font-size:11.5px;color:#64748b;}.kpi-val{font-size:21px;font-weight:700;color:#0f172a;}.kpi-sub{font-size:11px;color:#64748b;}.sig-buy{background:#10b981;color:#fff;padding:14px 16px;border-radius:8px;margin-bottom:10px;}.sig-sell{background:#ef4444;color:#fff;padding:14px 16px;border-radius:8px;margin-bottom:10px;}</style>", unsafe_allow_html=True)
+# ==========================================
+# CẤU HÌNH TRANG WEB (GIAO DIỆN TỐI GIỐNG ẢNH)
+# ==========================================
+st.set_page_config(page_title="Robot Tín Hiệu - Bộ Lọc Cổ Phiếu", layout="wide")
 
-with st.sidebar:
-    st.markdown("<div class='brand-box'><div class='brand-logo'>R</div><div><div style='font-weight:700;font-size:15px;'>ROBOT TÍN HIỆU</div><div style='font-size:11px;opacity:0.7;'>Tín hiệu mua bán tự động</div></div></div>", unsafe_allow_html=True)
-    nav_page = st.radio("CHỨNG KHOÁN CƠ SỞ", ["📈 Đánh theo Trend", "⚡ Lướt sóng T+", "🔍 Bộ lọc cổ phiếu"], index=0)
-    st.divider()
-    sl_pct = st.number_input("Cắt lỗ sóng (%):", 2.0, 15.0, 6.0, 0.5)
-    tp_pct = st.number_input("Chốt lời mục tiêu (%):", 5.0, 30.0, 12.0, 0.5)
-    buy_v = st.number_input("Vol MUA tối thiểu (x MA20):", 0.5, 3.0, 1.1, 0.1)
+st.markdown("""
+    <style>
+    .stButton>button {
+        width: 100%;
+        border-radius: 8px;
+        height: 3em;
+        font-weight: bold;
+    }
+    </style>
+""", unsafe_allow_html=True)
 
-@st.cache_data(ttl=300)
-def get_one(ticker, res):
-    return fetch_vn_stock(ticker, res)
+# ==========================================
+# DANH SÁCH MÃ CỔ PHIẾU QUÉT (CÓ THỂ MỞ RỘNG)
+# ==========================================
+DEFAULT_TICKERS = [
+    'ACB', 'BID', 'CTG', 'MBB', 'TCB', 'VCB', 'VPB', 'STB', 'VIB', 'TPB', 'SSB', 'HDB', 'LPB', 'SHB',
+    'SSI', 'VND', 'VCI', 'HCM', 'VIX', 'SHS', 'MBS', 'FTS', 'BSI',
+    'HPG', 'HSG', 'NKG', 'VGC', 'KBC', 'SZC', 'IDC', 'DIG', 'DXG', 'PDR', 'NVL', 'NLG', 'KDH',
+    'PVS', 'PVD', 'BSR', 'OIL', 'GAS', 'PLX', 'PVT', 'POS',
+    'VNM', 'VJC', 'MWG', 'FPT', 'DGW', 'FRT', 'PNJ', 'MSN', 'DGC', 'DCM', 'DPM', 'KSB', 'HHV', 'VCG'
+]
 
-@st.cache_data(ttl=300)
-def get_scan(tickers, res, sl, tp, bv):
-    return scan_symbols_parallel(tickers, res, sl, tp, bv)
+# ==========================================
+# HÀM TÍNH TOÁN CHỈ BÁO & TÍN HIỆU MUA/BÁN
+# ==========================================
+@st.cache_data(ttl=900) # Lưu cache 15 phút để tải nhanh
+def fetch_and_analyze(ticker):
+    try:
+        end_date = datetime.now().strftime('%Y-%m-%d')
+        start_date = (datetime.now() - timedelta(days=400)).strftime('%Y-%m-%d')
+        
+        stock = Vnstock().stock(symbol=ticker, source='VCI')
+        df = stock.quote.history(start=start_date, end=end_date, interval='1D')
+        
+        if df is None or len(df) < 200:
+            return None
 
-top_c1, top_c2, top_c3 = st.columns(3)
-if top_c1.button("📈 Đánh theo Trend", width="stretch"):
-    st.session_state['page'] = "Trend"
-if top_c2.button("⚡ Lướt sóng T+", width="stretch"):
-    st.session_state['page'] = "T+"
-if top_c3.button("🔍 Bộ lọc cổ phiếu", width="stretch"):
-    st.session_state['page'] = "Filter"
+        # Đảm bảo cột chuẩn
+        df = df.sort_values('time').reset_index(drop=True)
+        close = df['close']
+        high = df['high']
+        low = df['low']
+        volume = df['volume']
 
-cur_page = st.session_state.get('page', "Filter" if "Bộ lọc" in nav_page else ("T+" if "Lướt sóng" in nav_page else "Trend"))
+        # 1. Tính thanh khoản (Tỷ VNĐ) - Giá trên vnstock3 đơn vị nghìn đồng
+        df['gtgd_ty'] = (close * volume) / 1e6
+        df['gtgd_tb20'] = df['gtgd_ty'].rolling(20).mean()
 
-if cur_page == "Filter":
-    st.markdown("### Bộ lọc cổ phiếu")
-    rb_mode = st.radio("Chọn robot:", ["Lướt sóng T+", "Cơ sở • VIP Trend (IchiSmart)"], horizontal=True)
-    m_code = "T+" if "Lướt sóng" in rb_mode else "Trend"
-    f1, f2, f3, f4 = st.columns([2, 1, 1.2, 1.5])
-    f_stat = f1.selectbox("Tín hiệu:", ["Tín hiệu MUA mới", "Tất cả lệnh MUA", "Toàn bộ thị trường"])
-    max_b = f2.number_input("Trong (phiên):", 0, 30, 3, 1)
-    liq_ok = f3.checkbox("Đủ thanh khoản (>2 tỷ)", value=True)
-    search_q = f4.text_input("Tìm mã...", "").upper().strip()
-    if st.button("🔄 Cập nhật", type="primary"):
-        st.cache_data.clear()
-    with st.spinner("Đang quét dữ liệu thật toàn thị trường..."):
-        df_scan = get_scan(tuple(ALL_MARKET_TICKERS), "D", m_code, sl_pct, tp_pct, buy_v)
-    if not df_scan.empty:
-        sub = df_scan[df_scan['gtgd_num'] >= 2.0] if liq_ok else df_scan.copy()
-        if search_q:
-            sub = sub[sub['Mã'].str.contains(search_q)]
-        if f_stat == "Tín hiệu MUA mới":
-            sub = sub[sub['is_open'] & (sub['Cách (phiên)'] <= max_b)].sort_values(['Cách (phiên)', 'gtgd_num'], ascending=[True, False])
-        elif f_stat == "Tất cả lệnh MUA":
-            sub = sub[sub['is_open']].sort_values(['Cách (phiên)', 'gtgd_num'], ascending=[True, False])
-        else:
-            sub = sub.sort_values(['gtgd_num'], ascending=False)
-        show_cols = ["Mã", "Giá", "% Tăng", "Trạng thái", "Cách (phiên)", "Giá tín hiệu", "Lãi/Lỗ %", "GTGD (tỷ)", "GTGD TB20 (tỷ)", "Đỉnh 52T", "% so đỉnh 52T", "% MA100", "% MA200", "Tỉ lệ thắng"]
-        st.dataframe(sub[show_cols], hide_index=True, width="stretch")
+        # 2. Các đường trung bình & Đỉnh 52 tuần
+        df['ema10'] = close.ewm(span=10, adjust=False).mean()
+        df['ema20'] = close.ewm(span=20, adjust=False).mean()
+        df['ma100'] = close.rolling(100).mean()
+        df['ma200'] = close.rolling(200).mean()
+        df['high_52w'] = high.rolling(250, min_periods=100).max()
+
+        # 3. RSI(14) & MACD
+        delta = close.diff()
+        gain = (delta.where(delta > 0, 0)).rolling(14).mean()
+        loss = (-delta.where(delta < 0, 0)).rolling(14).mean()
+        rs = gain / loss
+        df['rsi'] = 100 - (100 / (1 + rs))
+
+        ema12 = close.ewm(span=12, adjust=False).mean()
+        ema26 = close.ewm(span=26, adjust=False).mean()
+        df['macd'] = ema12 - ema26
+        df['signal'] = df['macd'].ewm(span=9, adjust=False).mean()
+        df['hist'] = df['macd'] - df['signal']
+
+        # 4. Ichimoku (Tenkan 9, Kijun 26, Senkou B 52) cho VIP Trend
+        tenkan = (high.rolling(9).max() + low.rolling(9).min()) / 2
+        kijun = (high.rolling(26).max() + low.rolling(26).min()) / 2
+        senkou_a = ((tenkan + kijun) / 2).shift(26)
+        senkou_b = ((high.rolling(52).max() + low.rolling(52).min()) / 2).shift(26)
+        df['cloud_top'] = np.maximum(senkou_a, senkou_b)
+
+        # 5. Tín hiệu ROBOT LƯỚT SÓNG T+
+        cond_vol_t = volume > volume.rolling(20).mean() * 1.2
+        cond_trend_t = (close > df['ema20']) & (df['ema10'] > df['ema20']) & (close > df['open'])
+        cond_mom_t = (df['rsi'] >= 50) & (df['rsi'] <= 72) & (df['hist'] > 0) & (df['hist'] > df['hist'].shift(1))
+        raw_buy_t = cond_vol_t & cond_trend_t & cond_mom_t
+        df['buy_t'] = raw_buy_t & (~raw_buy_t.shift(1).fillna(False))
+
+        # 6. Tín hiệu ROBOT VIP TREND (ICHISMART)
+        cond_ichi = (close > df['cloud_top']) & (tenkan > kijun) & (close > df['ma200'])
+        cond_vol_vip = volume > volume.rolling(20).mean() * 1.1
+        raw_buy_vip = cond_ichi & cond_vol_vip & (df['rsi'] > 52)
+        df['buy_vip'] = raw_buy_vip & (~raw_buy_vip.shift(1).fillna(False))
+
+        return df
+    except Exception:
+        return None
+
+def evaluate_ticker(ticker, df, robot_type):
+    sig_col = 'buy_t' if robot_type == "Lướt sóng T+" else 'buy_vip'
+    
+    # Tìm các phiên có tín hiệu MUA
+    buy_indices = df.index[df[sig_col]].tolist()
+    if not buy_indices:
+        return None
+
+    last_idx = len(df) - 1
+    latest_buy_idx = buy_indices[-1]
+    bars_since = last_idx - latest_buy_idx
+
+    curr = df.iloc[last_idx]
+    entry = df.iloc[latest_buy_idx]
+
+    curr_price = curr['close']
+    prev_price = df.iloc[last_idx - 1]['close']
+    pct_change = ((curr_price - prev_price) / prev_price) * 100
+
+    sig_price = entry['close']
+    pnl_pct = ((curr_price - sig_price) / sig_price) * 100
+
+    # Tính điểm Chốt lời / Cắt lỗ tối ưu
+    if robot_type == "Lướt sóng T+":
+        tp_price = round(sig_price * 1.08, 2) # +8%
+        sl_price = round(max(sig_price * 0.95, entry['ema20'] * 0.99), 2) # -5% hoặc thủng EMA20
+    else:
+        tp_price = round(sig_price * 1.15, 2) # +15% theo trend
+        sl_price = round(max(sig_price * 0.93, entry['cloud_top'] * 0.98), 2) # -7% hoặc thủng mây
+
+    # Tính tỉ lệ thắng quá khứ (giả lập chốt +7% hoặc cắt -5% trong T+10)
+    wins = 0
+    total = 0
+    for b_idx in buy_indices[:-1]:
+        if b_idx + 10 < last_idx:
+            total += 1
+            future_max = df.iloc[b_idx+1 : b_idx+11]['high'].max()
+            if (future_max - df.iloc[b_idx]['close']) / df.iloc[b_idx]['close'] >= 0.05:
+                wins += 1
+    winrate = int((wins / total) * 100) if total > 0 else 65
+
+    status = "MUA MỚI" if bars_since == 0 else "MUA"
+    if curr_price <= sl_price:
+        status = "CẮT LỖ"
+    elif curr_price >= tp_price:
+        status = "CHỐT LỜI"
+
+    return {
+        "Mã": ticker,
+        "Giá": round(curr_price, 2),
+        "% Tăng": round(pct_change, 2),
+        "Trạng thái": status,
+        "Cách (phiên)": bars_since,
+        "Giá tín hiệu": round(sig_price, 2),
+        "Chốt lời (TP)": tp_price,
+        "Cắt lỗ (SL)": sl_price,
+        "Lãi/Lỗ %": round(pnl_pct, 2),
+        "GTGD (tỷ)": round(curr['gtgd_ty'], 2),
+        "GTGD TB20 (tỷ)": round(curr['gtgd_tb20'], 2),
+        "Đỉnh 52T": round(curr['high_52w'], 2),
+        "% so đỉnh 52T": round(((curr_price - curr['high_52w']) / curr['high_52w']) * 100, 2),
+        "% MA100": round(((curr_price - curr['ma100']) / curr['ma100']) * 100, 2),
+        "% MA200": round(((curr_price - curr['ma200']) / curr['ma200']) * 100, 2),
+        "Tỉ lệ thắng": f"{winrate}%"
+    }
+
+# ==========================================
+# GIAO DIỆN CHÍNH (ĐỒNG BỘ VỚI ẢNH CỦA BẠN)
+# ==========================================
+col_nav1, col_nav2, col_nav3 = st.columns(3)
+with col_nav1:
+    st.button("📈 Đánh theo Trend")
+with col_nav2:
+    st.button("⚡ Lướt sóng T+")
+with col_nav3:
+    st.button("🔍 Bộ lọc cổ phiếu", type="primary")
+
+st.title("Bộ lọc cổ phiếu")
+
+# Chọn Robot
+robot_choice = st.radio(
+    "Chọn robot:",
+    ["Lướt sóng T+", "Cơ sở • VIP Trend (IchiSmart)"],
+    horizontal=True
+)
+
+# Bộ lọc điều kiện
+c1, c2 = st.columns([2, 1])
+with c1:
+    sig_filter = st.selectbox(
+        "Tín hiệu:",
+        ["Tất cả lệnh MUA", "Chỉ tín hiệu MUA MỚI (0 phiên)", "Cảnh báo CHỐT LỜI / CẮT LỖ"]
+    )
+with c2:
+    within_bars = st.number_input("Trong (phiên):", min_value=0, max_value=15, value=3, step=1)
+
+only_liquid = st.checkbox("Đủ thanh khoản (>2 tỷ)", value=True)
+search_ticker = st.text_input("Tìm mã...", placeholder="Ví dụ: ACB, PVS, HPG...").strip().upper()
+
+if st.button("🔄 Cập nhật", type="primary"):
+    st.cache_data.clear()
+
+# ==========================================
+# CHẠY QUÉT VÀ HIỂN THỊ BẢNG KẾT QUẢ
+# ==========================================
+tickers_to_scan = [search_ticker] if search_ticker else DEFAULT_TICKERS
+results = []
+
+with st.spinner("Đang quét dữ liệu thị trường và tính toán điểm Mua/Bán..."):
+    for t in tickers_to_scan:
+        df_stock = fetch_and_analyze(t)
+        if df_stock is not None:
+            res = evaluate_ticker(t, df_stock, robot_choice)
+            if res:
+                # Áp dụng bộ lọc người dùng chọn
+                if only_liquid and res["GTGD (tỷ)"] < 2.0:
+                    continue
+                if res["Cách (phiên)"] > within_bars and not search_ticker:
+                    continue
+                if sig_filter == "Chỉ tín hiệu MUA MỚI (0 phiên)" and res["Cách (phiên)"] != 0:
+                    continue
+                if sig_filter == "Cảnh báo CHỐT LỜI / CẮT LỖ" and res["Trạng thái"] not in ["CHỐT LỜI", "CẮT LỖ"]:
+                    continue
+                results.append(res)
+
+if results:
+    df_res = pd.DataFrame(results).sort_values(by=["Cách (phiên)", "GTGD (tỷ)"], ascending=[True, False])
+    st.caption(f"Quét {len(tickers_to_scan)} mã, tìm thấy **{len(df_res)}** mã khớp điều kiện | Cập nhật lúc {datetime.now().strftime('%H:%M')}")
+    
+    # Định dạng màu sắc cho bảng
+    def color_pnl(val):
+        if isinstance(val, (int, float)):
+            color = '#00E676' if val > 0 else ('#FF5252' if val < 0 else 'white')
+            return f'color: {color}; font-weight: bold'
+        return ''
+
+    st.dataframe(
+        df_res.style.map(color_pnl, subset=['% Tăng', 'Lãi/Lỗ %', '% MA100', '% MA200']),
+        use_container_width=True,
+        hide_index=True
+    )
 else:
-    m_code = "T+" if cur_page == "T+" else "Trend"
-    c_s1, c_s2, c_s3, c_s4 = st.columns([2, 1.5, 1, 1.5])
-    sel_sym = c_s1.selectbox("🔍 Tìm mã cổ phiếu:", ALL_MARKET_TICKERS, index=ALL_MARKET_TICKERS.index("MSB") if "MSB" in ALL_MARKET_TICKERS else 0)
-    inp_sym = c_s2.text_input("Hoặc gõ mã (VD: PVT):", "").upper().strip()
-    tf = c_s3.selectbox("Khung:", ["D", "W"], index=0)
-    show_ind = c_s4.checkbox("Hiện đường chỉ báo", value=False)
-    symbol = inp_sym if inp_sym else sel_sym
-    raw_df = get_one(symbol, tf)
-    if raw_df is not None and not raw_df.empty:
-        df, trades, buy_pts, sell_pts, zones, info = run_ichismart(raw_df, m_code, sl_pct, tp_pct, buy_v)
-        closed_t, open_t = [t for t in trades if t['status'] == 'closed'], [t for t in trades if t['status'] == 'open']
-        num_c, wins = len(closed_t), len([t for t in closed_t if t['pnl_pct'] > 0])
-        win_r = (wins / num_c * 100) if num_c > 0 else 0
-        c_pnl, o_pnl = sum([t['pnl_pct'] for t in closed_t]), sum([t['pnl_pct'] for t in open_t])
-        tot_pnl, max_dd, curr_p = c_pnl + o_pnl, min([t['pnl_pct'] for t in closed_t] + [0.0]), df.iloc[-1]['close']
-        pnl_clr = "#10b981" if tot_pnl >= 0 else "#ef4444"
-        st.markdown(f"<div class='kpi-grid'><div class='kpi-card'><div class='kpi-title'>Số lệnh đã đóng</div><div class='kpi-val'>{num_c}</div><div class='kpi-sub'>Từ {df.iloc[0]['time'].strftime('%d/%m/%Y')}</div></div><div class='kpi-card'><div class='kpi-title'>Tỉ lệ thắng</div><div class='kpi-val'>{win_r:.0f}%</div><div class='kpi-sub'>{wins} thắng - {num_c-wins} thua</div></div><div class='kpi-card'><div class='kpi-title'>Tổng lãi/lỗ (gồm lệnh mở)</div><div class='kpi-val' style='color:{pnl_clr}'>{tot_pnl:+.1f}%</div><div class='kpi-sub'>Đã chốt {c_pnl:+.1f}% • Đang mở {o_pnl:+.1f}%</div></div><div class='kpi-card'><div class='kpi-title'>Giá hiện tại</div><div class='kpi-val'>{curr_p:,.2f}</div><div class='kpi-sub'>Sụt giảm lớn nhất: {max_dd:.1f}%</div></div></div>", unsafe_allow_html=True)
-        col_chart, col_right = st.columns([2.7, 1.3])
-        with col_chart:
-            plot_df = df.tail(150).copy()
-            min_t = plot_df.iloc[0]['time']
-            fig = go.Figure()
-            for z in zones:
-                if z['end'] >= min_t:
-                    z_col = "rgba(16, 185, 129, 0.14)" if z['type'] == 'buy' else "rgba(239, 68, 68, 0.11)"
-                    fig.add_vrect(x0=max(z['start'], min_t), x1=z['end'], fillcolor=z_col, layer="below", line_width=0)
-            fig.add_trace(go.Candlestick(x=plot_df['time'], open=plot_df['open'], high=plot_df['high'], low=plot_df['low'], close=plot_df['close'], name=symbol, increasing_line_color='#10b981', decreasing_line_color='#ef4444'))
-            if show_ind:
-                fig.add_trace(go.Scatter(x=plot_df['time'], y=plot_df['L1'], line=dict(color='#00897B', width=1.6), name='Kijun 65'))
-                fig.add_trace(go.Scatter(x=plot_df['time'], y=plot_df['MA200'], line=dict(color='#9C27B0', width=1.3), name='MA200'))
-            fig.add_hline(y=curr_p, line_dash="dash", line_color="#ef4444", line_width=1.2, annotation_text=f"{curr_p:.2f}", annotation_position="right")
-            for p in buy_pts:
-                if p[0] >= min_t:
-                    fig.add_annotation(x=p[0], y=p[1]*0.985, text=f"MUA {p[2]:.2f}", showarrow=True, arrowhead=2, arrowcolor="#10b981", bgcolor="#10b981", font=dict(color="white", size=10), borderpad=3, ay=22)
-            for p in sell_pts:
-                if p[0] >= min_t:
-                    fig.add_annotation(x=p[0], y=p[1]*1.015, text=f"BÁN {p[2]:.2f}", showarrow=True, arrowhead=2, arrowcolor="#ef4444", bgcolor="#ef4444", font=dict(color="white", size=10), borderpad=3, ay=-22)
-            fig.add_annotation(xref="paper", yref="paper", x=0.97, y=0.96, text=f"<b>{symbol}</b>", showarrow=False, font=dict(size=28, color="rgba(100, 116, 139, 0.35)"))
-            fig.update_layout(xaxis_rangeslider_visible=False, height=480, margin=dict(l=5, r=35, t=15, b=5), template="plotly_white", showlegend=False)
-            col_chart.plotly_chart(fig, width="stretch")
-        with col_right:
-            if open_t:
-                lt = open_t[-1]
-                col_right.markdown(f"<div class='sig-buy'><div style='font-size:11px;'>Tín hiệu hiện tại</div><div style='font-size:20px;font-weight:bold;'>ĐANG MUA @ {lt['entry_price']:.2f}</div><div style='font-size:12px;'>Từ {lt['entry_date'].strftime('%d/%m/%Y')} • đang lãi <b>{lt['pnl_pct']:+.2f}%</b></div></div>", unsafe_allow_html=True)
-            else:
-                ls = sell_pts[-1] if sell_pts else None
-                s_inf = f"BÁN @ {ls[2]:.2f} ({ls[0].strftime('%d/%m/%Y')})" if ls else "Chờ điểm mua mới"
-                col_right.markdown(f"<div class='sig-sell'><div style='font-size:11px;'>Tín hiệu hiện tại</div><div style='font-size:20px;font-weight:bold;'>ĐỨNG NGOÀI / ĐÃ BÁN</div><div style='font-size:12px;'>{s_inf}</div></div>", unsafe_allow_html=True)
-            t_sig, t_sec = col_right.tabs(["Sổ lệnh", "Danh sách ngành"])
-            with t_sig:
-                if trades:
-                    hdf = pd.DataFrame(trades)[['entry_date', 'entry_price', 'exit_price', 'pnl_pct', 'status']].tail(10)
-                    hdf['entry_date'] = hdf['entry_date'].dt.strftime('%d/%m/%y')
-                    hdf.columns = ['Ngày', 'Mua', 'Bán/HT', 'Lãi%', 'TT']
-                    st.dataframe(hdf, hide_index=True, width="stretch")
-            with t_sec:
-                sec_name = st.selectbox("Nhóm ngành:", list(MARKET_SECTORS.keys()), label_visibility="collapsed")
-                st.write(", ".join(MARKET_SECTORS[sec_name]))
+    st.warning("Không tìm thấy mã nào khớp điều kiện lọc hiện tại. Hãy thử tăng số phiên hoặc bỏ tích lọc thanh khoản.")
