@@ -4,24 +4,7 @@ import plotly.graph_objects as go
 from ichismart import MARKET_SECTORS, ALL_MARKET_TICKERS, fetch_vn_stock, run_ichismart, scan_symbols_parallel
 
 st.set_page_config(page_title="ROBOT TÍN HIỆU", layout="wide", initial_sidebar_state="collapsed")
-
-st.markdown("""
-<style>
-[data-testid="stSidebar"] { background-color: #161d2f; color: #cbd5e1; }
-[data-testid="stSidebar"] * { color: #e2e8f0 !important; }
-.brand-box { display:flex; align-items:center; gap:10px; padding:8px 0 14px 0; border-bottom:1px solid #2d3748; margin-bottom:12px; }
-.brand-logo { background:#ea580c; color:#fff !important; font-weight:800; font-size:18px; width:34px; height:34px; border-radius:8px; display:flex; align-items:center; justify-content:center; }
-.kpi-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; margin-bottom:8px; }
-@media(min-width:768px){ .kpi-grid{ grid-template-columns:repeat(4,1fr); } }
-.kpi-card { background:#fff; border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px; }
-.kpi-title { font-size:11.5px; color:#64748b; }
-.kpi-val { font-size:21px; font-weight:700; color:#0f172a; }
-.kpi-sub { font-size:11px; color:#64748b; }
-.sig-buy { background:#10b981; color:#fff; padding:14px 16px; border-radius:8px; margin-bottom:10px; }
-.sig-sell { background:#ef4444; color:#fff; padding:14px 16px; border-radius:8px; margin-bottom:10px; }
-.sec-item { display:flex; justify-content:space-between; padding:7px 10px; border-bottom:1px solid #f1f5f9; font-size:12.5px; }
-</style>
-""", unsafe_allow_html=True)
+st.markdown("<style>[data-testid='stSidebar']{background:#161d2f;color:#cbd5e1;}[data-testid='stSidebar'] *{color:#e2e8f0!important;}.brand-box{display:flex;align-items:center;gap:10px;padding:8px 0 14px 0;border-bottom:1px solid #2d3748;margin-bottom:12px;}.brand-logo{background:#ea580c;color:#fff!important;font-weight:800;font-size:18px;width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;}.kpi-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:8px;}@media(min-width:768px){.kpi-grid{grid-template-columns:repeat(4,1fr);}}.kpi-card{background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;}.kpi-title{font-size:11.5px;color:#64748b;}.kpi-val{font-size:21px;font-weight:700;color:#0f172a;}.kpi-sub{font-size:11px;color:#64748b;}.sig-buy{background:#10b981;color:#fff;padding:14px 16px;border-radius:8px;margin-bottom:10px;}.sig-sell{background:#ef4444;color:#fff;padding:14px 16px;border-radius:8px;margin-bottom:10px;}.sec-item{display:flex;justify-content:space-between;padding:7px 10px;border-bottom:1px solid #f1f5f9;font-size:12.5px;}</style>", unsafe_allow_html=True)
 
 with st.sidebar:
     st.markdown("<div class='brand-box'><div class='brand-logo'>R</div><div><div style='font-weight:700;font-size:15px;'>ROBOT TÍN HIỆU</div><div style='font-size:11px;opacity:0.7;'>Tín hiệu mua bán tự động</div></div></div>", unsafe_allow_html=True)
@@ -36,10 +19,9 @@ def get_one(ticker, res):
     return fetch_vn_stock(ticker, res)
 
 @st.cache_data(ttl=300)
-def get_scan(tickers, res, mode, sl, tp, bv):
-    return scan_symbols_parallel(tickers, res, mode, sl, tp, bv)
+def get_scan(tickers, res, sl, tp, bv):
+    return scan_symbols_parallel(tickers, res, sl, tp, bv)
 
-# Thanh chuyển nhanh trên mobile (để không cần mở sidebar vẫn bấm chuyển qua lại được)
 top_c1, top_c2, top_c3 = st.columns(3)
 if top_c1.button("📈 Đánh theo Trend", width="stretch"):
     st.session_state['page'] = "Trend"
@@ -52,7 +34,6 @@ cur_page = st.session_state.get('page', "Filter" if "Bộ lọc" in nav_page els
 
 if cur_page == "Filter":
     st.markdown("### Bộ lọc cổ phiếu")
-    st.caption("Mỗi robot một bảng lọc, quét trên giá thật.")
     rb_mode = st.radio("Chọn robot:", ["Lướt sóng T+", "Cơ sở • VIP Trend (IchiSmart)"], horizontal=True)
     m_code = "T+" if "Lướt sóng" in rb_mode else "Trend"
     f1, f2, f3, f4 = st.columns([2, 1, 1.2, 1.5])
@@ -65,9 +46,7 @@ if cur_page == "Filter":
     with st.spinner("Đang quét dữ liệu thật toàn thị trường..."):
         df_scan = get_scan(tuple(ALL_MARKET_TICKERS), "D", m_code, sl_pct, tp_pct, buy_v)
     if not df_scan.empty:
-        sub = df_scan.copy()
-        if liq_ok:
-            sub = sub[sub['gtgd_num'] >= 2.0]
+        sub = df_scan[df_scan['gtgd_num'] >= 2.0] if liq_ok else df_scan.copy()
         if search_q:
             sub = sub[sub['Mã'].str.contains(search_q)]
         if f_stat == "Tín hiệu MUA mới":
@@ -78,8 +57,6 @@ if cur_page == "Filter":
             sub = sub.sort_values(['gtgd_num'], ascending=False)
         show_cols = ["Mã", "Giá", "% Tăng", "Trạng thái", "Cách (phiên)", "Giá tín hiệu", "Lãi/Lỗ %", "GTGD (tỷ)", "GTGD TB20 (tỷ)", "Đỉnh 52T", "% so đỉnh 52T", "% MA100", "% MA200", "Tỉ lệ thắng"]
         st.dataframe(sub[show_cols], hide_index=True, width="stretch")
-        st.caption(f"Quét {len(df_scan)} mã, {len(sub)} mã khớp. Điều kiện thanh khoản: GTGD phiên > 2 tỷ. 'Cách (phiên)' = 0 là tín hiệu trong phiên gần nhất.")
-
 else:
     m_code = "T+" if cur_page == "T+" else "Trend"
     c_s1, c_s2, c_s3, c_s4 = st.columns([2, 1.5, 1, 1.5])
@@ -132,4 +109,8 @@ else:
             t_sig, t_sec = col_right.tabs(["Sổ lệnh", "Danh sách ngành"])
             with t_sig:
                 if trades:
-                        
+                    hdf = pd.DataFrame(trades)[['entry_date', 'entry_price', 'exit_price', 'pnl_pct', 'status']].tail(10)
+                    hdf['entry_date'] = hdf['entry_date'].dt.strftime('%d/%m/%y')
+                    hdf.columns = ['Ngày', 'Mua', 'Bán/HT', 'Lãi%', 'TT']
+                    st.dataframe(hdf, hide_index=True, width="stretch")
+            with t_sec:
