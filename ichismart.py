@@ -58,9 +58,8 @@ def run_ichismart(df, sl_p=6.0, tp_p=12.0, b_vol=1.1, spk_vol=1.5):
     df['HIST'] = df['MACD'] - df['SIG']
     df['V_MA'] = df['volume'].rolling(20, min_periods=1).mean()
     df['V_RAT'] = (df['volume'] / df['V_MA'].replace(0, np.nan)) * 100
-    df['V_SPK'] = (df['volume'] > df['V_MA'] * spk_vol) & (df['close'] > df['open'])
-    state, l_buy, entry_date = 0, np.nan, None
-    trades, buy_pts, sell_pts = [], [], []
+    state, l_buy, entry_date, entry_idx = 0, np.nan, None, 0
+    trades, buy_pts, sell_pts, zones = [], [], [], []
     for i in range(1, len(df)):
         r, p = df.iloc[i], df.iloc[i-1]
         ab3 = r['close'] > max(r['L1'], r['L2'], r['L3'])
@@ -75,50 +74,51 @@ def run_ichismart(df, sl_p=6.0, tp_p=12.0, b_vol=1.1, spk_vol=1.5):
         hit_sl = (state == 1) and (not np.isnan(l_buy)) and (r['close'] < l_buy * (1 - sl_p / 100.0))
         s_sell = (raw_sell or hit_sl) and (state == 1)
         if s_buy:
-            state, l_buy, entry_date = 1, r['close'], r['time']
-            buy_pts.append((r['time'], r['low'], r['close']))
+            if zones:
+                zones[-1]['end'] = r['time']
+            state, l_buy, entry_date, entry_idx = 1, r['close'], r['time'], i
+            buy_pts.append((r['time'], r['low'], r['close'], i))
+            zones.append({'start': r['time'], 'end': df.iloc[-1]['time'], 'type': 'buy'})
         elif s_sell:
+            if zones:
+                zones[-1]['end'] = r['time']
             state = -1
             trades.append({'entry_date': entry_date, 'exit_date': r['time'], 'entry_price': l_buy, 'exit_price': r['close'], 'pnl_pct': ((r['close'] - l_buy) / l_buy) * 100.0, 'status': 'closed'})
-            sell_pts.append((r['time'], r['high'], r['close']))
+            sell_pts.append((r['time'], r['high'], r['close'], i))
+            zones.append({'start': r['time'], 'end': df.iloc[-1]['time'], 'type': 'sell'})
             l_buy = np.nan
     if state == 1 and not np.isnan(l_buy):
         curr = df.iloc[-1]['close']
         trades.append({'entry_date': entry_date, 'exit_date': df.iloc[-1]['time'], 'entry_price': l_buy, 'exit_price': curr, 'pnl_pct': ((curr - l_buy) / l_buy) * 100.0, 'status': 'open'})
     last = df.iloc[-1]
     prev_l = df.iloc[-2] if len(df) > 1 else last
+    chg_pct = ((last['close'] - prev_l['close']) / prev_l['close'] * 100.0) if prev_l['close'] > 0 else 0.0
+    gtgd_ty = (last['close'] * last['volume']) / 1e6
+    hi_52w = df['high'].tail(250).max()
+    pct_52w = ((last['close'] - hi_52w) / hi_52w * 100.0) if hi_52w > 0 else 0.0
+    pct_ma200 = ((last['close'] - last['MA200']) / last['MA200'] * 100.0) if last['MA200'] > 0 else 0.0
+    closed_t = [t for t in trades if t['status'] == 'closed']
+    win_rate = round(len([t for t in closed_t if t['pnl_pct'] > 0]) / len(closed_t) * 100) if closed_t else 0
+    bars_since_buy = (len(df) - 1 - buy_pts[-1][3]) if buy_pts else 999
+    sig_price = buy_pts[-1][2] if buy_pts else last['close']
+    sig_pnl = ((last['close'] - sig_price) / sig_price * 100.0) if (state == 1 and sig_price > 0) else 0.0
     hi20, lo20, lo5 = df['high'].tail(20).max(), df['low'].tail(20).min(), df['low'].tail(5).min()
-    acc_cnt = 0
-    for idx in range(max(0, len(df)-30), len(df)):
-        sub = df.iloc[max(0, idx-9):idx+1]
-        if len(sub) >= 5:
-            rng = (sub['high'].max() - sub['low'].min()) / max(sub['low'].min(), 0.01) * 100.0
-            acc_cnt = min(acc_cnt + 1, 30) if rng <= 11.0 else 0
-    ab3_n, bl3_n = last['close'] > max(last['L1'], last['L2'], last['L3']), last['close'] < min(last['L1'], last['L2'], last['L3'])
     ab_c_n, m_up_n = last['close'] > max(last['SA'], last['SB']), last['MACD'] > last['SIG']
     st_prob = min(95, (20 if last['close'] > last['TK'] else 0) + (15 if last['close'] > last['KJ'] else 0) + (20 if m_up_n else 0) + (10 if last['HIST'] > prev_l['HIST'] else 0) + (15 if last['V_RAT'] >= 100 and last['close'] > last['open'] else 0) + (10 if 45 <= last['RSI'] <= 68 else 0))
-    is_ov = (last['close'] < last['L1']) and (last['RSI'] <= 38)
-    is_ac = (acc_cnt >= 6) or (((hi20 - lo20) / max(lo20, 0.01) * 100.0 <= 13.0) and (abs(last['close'] - last['L1']) / max(last['L1'], 0.01) * 100.0 <= 4.5))
     is_up = (last['close'] >= last['L1']) and (ab_c_n or m_up_n)
-    pid = 3 if is_up else (2 if is_ac else (1 if is_ov else 0))
-    phase_txt = "SÓNG TĂNG (Retest)" if pid == 3 else ("TÍCH LŨY NÉN" if pid == 2 else ("GIẢM SÂU (Hồi)" if pid == 1 else "DÒ ĐÁY (Chờ)"))
-    buy_zone = f"{min(last['TK'], last['KJ']):.2f} - {last['TK']:.2f}" if pid == 3 else (f"Gom {last['L1']*0.995:.2f} | >{hi20:.2f}" if pid == 2 else (f"Hồi {lo5*0.995:.2f} - {last['close']:.2f}" if pid == 1 else f"Vượt {last['KJ']:.2f}"))
-    sl_tp_txt = f"SL {last['L1']*0.995:.2f} | TP {last['close']*(1+tp_p/100):.2f}" if pid == 3 else (f"SL {lo20*0.98:.2f} | TP {hi20*1.10:.2f}" if pid == 2 else f"Cản {last['KJ']:.2f} | {last['L1']:.2f}")
-    is_new_b = (len(buy_pts) > 0 and buy_pts[-1][0] == last['time'])
-    is_recent_b = (len(buy_pts) > 0 and (len(df) - df.index[df['time'] == buy_pts[-1][0]][0]) <= 3)
+    phase_txt = "SÓNG TĂNG" if is_up else ("TÍCH LŨY" if last['close'] >= last['L1']*0.96 else "DÒ ĐÁY")
     dash = {
-        "Pha thị trường": phase_txt, "Vùng giá mua": buy_zone, "SL / Mục tiêu": sl_tp_txt,
-        "Xác suất T+": f"{st_prob}%", "Đếm tích lũy": f"Nén {acc_cnt}/20 phiên",
-        "Vol phiên (20p)": f"{'BÙNG NỔ' if last['V_RAT'] >= spk_vol*100 else 'Thường'} ({last['V_RAT']:.0f}%)",
+        "Pha thị trường": phase_txt, "Xác suất T+": f"{st_prob}%",
+        "Vùng mua": f"{min(last['TK'], last['KJ']):.2f} - {last['TK']:.2f}",
+        "SL / Mục tiêu": f"SL {last['L1']*0.995:.2f} | TP {last['close']*(1+tp_p/100):.2f}",
         "MCDX Lập|Cơ|Cá": f"{last['BNK']:.0f}% | {last['HOT']:.0f}% | {last['RET']:.0f}%",
-        "RSI (14)": f"{last['RSI']:.1f}", "MACD": f"{'Tăng ▲' if m_up_n else 'Giảm ▼'} ({last['MACD']:.2f})",
-        "Vị thế 3 đường": "Trên 3 đường" if ab3_n else ("Dưới 3 đường" if bl3_n else "Trong 3 đường"),
-        "Mây & MA200": f"{'Trên Mây' if ab_c_n else 'Dưới Mây'} | {'>MA200' if last['close'] > last['MA200'] else '<MA200'}",
-        "is_new_buy": is_new_b, "is_recent_buy": is_recent_b, "is_open": (state == 1),
-        "open_pnl": trades[-1]['pnl_pct'] if state == 1 else 0.0,
-        "st_prob_num": st_prob, "bnk_num": last['BNK'], "v_rat_num": last['V_RAT'], "acc_num": acc_cnt
+        "RSI (14) / MACD": f"{last['RSI']:.1f} | {'Tăng ▲' if m_up_n else 'Giảm ▼'}",
+        "Mây & MA200": f"{'Trên Mây' if ab_c_n else 'Dưới Mây'} | {pct_ma200:+.1f}% MA200",
+        "chg_pct": chg_pct, "gtgd_ty": gtgd_ty, "pct_52w": pct_52w, "pct_ma200": pct_ma200,
+        "win_rate": win_rate, "bars_since_buy": bars_since_buy, "sig_price": sig_price,
+        "sig_pnl": sig_pnl, "is_open": (state == 1), "st_prob_num": st_prob, "bnk_num": last['BNK']
     }
-    return df, trades, buy_pts, sell_pts, dash
+    return df, trades, buy_pts, sell_pts, zones, dash
 
 def scan_symbols_parallel(tickers, res, sl_p, tp_p, b_vol, spk_vol):
     sec_map = {sym: sec for sec, syms in MARKET_SECTORS.items() for sym in syms}
@@ -126,9 +126,17 @@ def scan_symbols_parallel(tickers, res, sl_p, tp_p, b_vol, spk_vol):
         try:
             sdf = fetch_vn_stock(sym, res)
             if sdf is not None and len(sdf) > 30:
-                _, _, _, _, d = run_ichismart(sdf, sl_p, tp_p, b_vol, spk_vol)
-                sig = "🟢 MUA MỚI HÔM NAY" if d['is_new_buy'] else ("🟡 MUA 1-3 PHIÊN GẦN" if d['is_recent_buy'] else (f"🔵 ĐANG GIỮ ({d['open_pnl']:+.1f}%)" if d['is_open'] else "⚪ ĐỨNG NGOÀI"))
-                return {"Mã": sym, "Ngành": sec_map.get(sym, "Khác"), "Giá": round(sdf.iloc[-1]['close'], 2), "Tín hiệu": sig, "Pha TT": d["Pha thị trường"], "XS T+": d["st_prob_num"], "MCDX Lập": round(d["bnk_num"]), "Vol%": round(d["v_rat_num"]), "Vùng Mua": d["Vùng giá mua"], "SL / Mục tiêu": d["SL / Mục tiêu"], "is_new": d['is_new_buy'], "is_rec": d['is_recent_buy'], "is_open": d['is_open'], "acc": d['acc_num']}
+                _, _, _, _, _, d = run_ichismart(sdf, sl_p, tp_p, b_vol, spk_vol)
+                st_lbl = "🟢 MUA MỚI" if (d['is_open'] and d['bars_since_buy'] == 0) else ("🟢 MUA" if d['is_open'] else "🔴 BÁN")
+                return {
+                    "Mã": sym, "Ngành": sec_map.get(sym, "Khác"), "Giá": round(sdf.iloc[-1]['close'], 2),
+                    "% Tăng": round(d['chg_pct'], 2), "Trạng thái": st_lbl,
+                    "Cách (phiên)": d['bars_since_buy'] if d['is_open'] else 999,
+                    "Giá tín hiệu": round(d['sig_price'], 2), "Lãi/Lỗ %": round(d['sig_pnl'], 2),
+                    "GTGD (tỷ)": round(d['gtgd_ty'], 1), "% Đỉnh 52T": round(d['pct_52w'], 1),
+                    "% MA200": round(d['pct_ma200'], 1), "Tỉ lệ thắng": f"{d['win_rate']}%",
+                    "XS T+": d['st_prob_num'], "is_open": d['is_open']
+                }
         except Exception:
             return None
     with ThreadPoolExecutor(max_workers=12) as ex:
