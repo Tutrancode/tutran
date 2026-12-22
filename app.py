@@ -1,4 +1,11 @@
 import streamlit as st
+
+st.set_page_config(page_title="Robot Tín Hiệu - Bộ Lọc Cổ Phiếu", layout="wide")
+
+# Chặn trình duyệt tự động dịch làm lỗi giao diện React/Streamlit
+st.markdown( '<meta name="google" content="notranslate">',
+    unsafe_allow_html=True)
+import streamlit as st
 import pandas as pd
 import numpy as np
 from datetime import datetime, timedelta
