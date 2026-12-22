@@ -113,6 +113,6 @@ else:
                     hdf['entry_date'] = hdf['entry_date'].dt.strftime('%d/%m/%y')
                     hdf.columns = ['Ngày', 'Mua', 'Bán/HT', 'Lãi%', 'TT']
                     st.dataframe(hdf, hide_index=True, width="stretch")
-            with t_sec:sec_name = st.selectbox("Nhóm ngành:", list(MARKET_SECTORS.keys()), label_visibility="collapsed")
-for s_item in MARKET_SECTORS[sec_name][:8]:
-st.markdown(f"{s_item}{sec_name}", unsafe_allow_html=True)
+                            with t_sec:
+                sec_name = st.selectbox("Nhóm ngành:", list(MARKET_SECTORS.keys()), label_visibility="collapsed")
+                st.write(", ".join(MARKET_SECTORS[sec_name]))
