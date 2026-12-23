@@ -5,704 +5,662 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from datetime import datetime, timedelta
 import requests
-import warnings
-
-warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="IchiSmart Pro & Bollinger MTF",
+    page_title="IchiSmart Pro - Hệ Thống Lọc Cổ Phiếu",
     page_icon="📈",
     layout="wide",
     initial_sidebar_state="collapsed"
 )
 
-# Force Light Theme & Clean Vietnamese UI CSS
+# ================= CSS GIAO DIỆN SÁNG RÕ & CHỐNG ĐÈ HEADER =================
 st.markdown("""
 <style>
-    :root {
-        color-scheme: light !important;
-    }
-    html, body, [data-testid="stAppViewContainer"], [data-testid="stHeader"], .stApp {
-        background-color: #f4f7fb !important;
-        color: #1e293b !important;
-    }
     .block-container {
         padding-top: 2.2rem !important;
-        padding-bottom: 2rem !important;
-        padding-left: 1.5rem !important;
-        padding-right: 1.5rem !important;
+        padding-bottom: 1.5rem !important;
         max-width: 100% !important;
     }
-    div[data-baseweb="select"] > div,
+    html, body, [class*="css"] {
+        font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+    /* Ép nền sáng cho ô nhập liệu và selectbox ngay cả khi bật Dark Mode */
     div[data-baseweb="input"] > div,
-    input, textarea, select {
+    div[data-baseweb="select"] > div {
         background-color: #ffffff !important;
-        color: #0f172a !important;
-        border-color: #cbd5e1 !important;
+        color: #1e293b !important;
+        border: 1px solid #cbd5e1 !important;
+        border-radius: 8px !important;
     }
-    div[data-baseweb="popover"] ul,
-    div[data-baseweb="menu"] {
-        background-color: #ffffff !important;
-        color: #0f172a !important;
+    div[data-baseweb="input"] input,
+    div[data-baseweb="select"] span {
+        color: #1e293b !important;
+        font-weight: 600 !important;
     }
-    .main-header {
-        background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%);
-        padding: 16px 22px;
-        border-radius: 12px;
-        color: #ffffff !important;
-        margin-bottom: 14px;
-        box-shadow: 0 4px 12px rgba(37, 99, 235, 0.15);
-    }
-    .main-header h2 {
-        margin: 0;
-        font-size: 1.45rem;
-        font-weight: 700;
-        color: #ffffff !important;
-    }
-    .main-header p {
-        margin: 4px 0 0 0;
-        font-size: 0.9rem;
-        color: #e0f2fe !important;
-    }
-    .vnindex-card {
-        background: #ffffff;
-        border: 1px solid #dbeafe;
-        border-left: 5px solid #0284c7;
-        border-radius: 10px;
+    /* Banner Cảnh báo Thị trường */
+    .market-banner {
         padding: 12px 18px;
-        margin-bottom: 12px;
-        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
-    }
-    .downtrend-banner {
-        background: #fffbeb;
-        border: 1px solid #fcd34d;
-        border-left: 5px solid #d97706;
         border-radius: 10px;
-        padding: 12px 18px;
         margin-bottom: 14px;
-        color: #92400e !important;
-        font-size: 0.92rem;
+        font-size: 14.5px;
+        line-height: 1.5;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
     }
-    .uptrend-banner {
-        background: #ecfdf5;
-        border: 1px solid #6ee7b7;
-        border-left: 5px solid #059669;
-        border-radius: 10px;
-        padding: 10px 18px;
+    .banner-danger {
+        background: linear-gradient(90deg, #fef2f2 0%, #fee2e2 100%);
+        border-left: 6px solid #dc2626;
+        color: #991b1b;
+        box-shadow: 0 2px 6px rgba(220, 38, 38, 0.12);
+    }
+    .banner-warning {
+        background: linear-gradient(90deg, #fffbeb 0%, #fef3c7 100%);
+        border-left: 6px solid #d97706;
+        color: #92400e;
+        box-shadow: 0 2px 6px rgba(217, 119, 6, 0.12);
+    }
+    .banner-safe {
+        background: linear-gradient(90deg, #ecfdf5 0%, #d1fae5 100%);
+        border-left: 6px solid #059669;
+        color: #065f46;
+        box-shadow: 0 2px 6px rgba(5, 150, 105, 0.12);
+    }
+    /* Tiêu đề & Nút bấm */
+    .main-title {
+        font-size: 24px;
+        font-weight: 800;
+        color: #0284c7;
+        margin-bottom: 4px;
+    }
+    .sub-title {
+        font-size: 13.5px;
+        color: #475569;
         margin-bottom: 14px;
-        color: #065f46 !important;
-        font-size: 0.92rem;
     }
     div.stButton > button {
         width: 100%;
         border-radius: 8px;
-        font-weight: 600;
-        border: 1px solid #cbd5e1;
-        background-color: #ffffff !important;
-        color: #1e293b !important;
-        padding: 0.5rem 0.4rem;
-        transition: all 0.15s ease;
+        font-weight: 700;
+        font-size: 13.5px;
+        padding: 8px 6px;
+        border: 1px solid #bae6fd;
+        background-color: #f0f9ff;
+        color: #0369a1;
+        transition: all 0.2s ease;
     }
     div.stButton > button:hover {
+        background-color: #e0f2fe;
         border-color: #0284c7;
-        color: #0284c7 !important;
-        background-color: #f0f9ff !important;
+        color: #0c4a6e;
     }
-    .section-title {
-        font-size: 1.08rem;
-        font-weight: 700;
-        color: #0369a1;
-        background: #e0f2fe;
-        padding: 8px 14px;
-        border-radius: 8px;
-        border-left: 4px solid #0284c7;
-        margin: 12px 0 10px 0;
-    }
+    /* Thẻ chỉ số & Bảng thống kê */
     .stat-table {
         width: 100%;
         border-collapse: collapse;
-        background: #ffffff;
+        font-size: 13px;
+        background-color: #ffffff;
         border-radius: 8px;
         overflow: hidden;
-        font-size: 0.88rem;
-        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+        box-shadow: 0 1px 4px rgba(0,0,0,0.06);
     }
     .stat-table th {
-        background: #0284c7;
+        background-color: #0284c7;
         color: #ffffff;
-        padding: 9px 10px;
+        padding: 8px 10px;
         text-align: left;
-        font-weight: 600;
+        font-weight: 700;
     }
     .stat-table td {
         padding: 7px 10px;
-        border-bottom: 1px solid #e2e8f0;
+        border-bottom: 1px solid #f1f5f9;
         color: #1e293b;
     }
     .stat-table tr:nth-child(even) {
         background-color: #f8fafc;
     }
-    .badge-green {
+    .badge-buy {
         background-color: #dcfce7;
         color: #15803d;
         padding: 2px 8px;
-        border-radius: 6px;
-        font-weight: 600;
-        font-size: 0.82rem;
+        border-radius: 12px;
+        font-weight: 700;
+        font-size: 12px;
     }
-    .badge-red {
-        background-color: #fee2e2;
-        color: #b91c1c;
+    .badge-bounce {
+        background-color: #e0e7ff;
+        color: #3730a3;
         padding: 2px 8px;
-        border-radius: 6px;
-        font-weight: 600;
-        font-size: 0.82rem;
+        border-radius: 12px;
+        font-weight: 700;
+        font-size: 12px;
     }
-    .badge-amber {
+    .badge-watch {
         background-color: #fef3c7;
         color: #b45309;
         padding: 2px 8px;
-        border-radius: 6px;
-        font-weight: 600;
-        font-size: 0.82rem;
+        border-radius: 12px;
+        font-weight: 700;
+        font-size: 12px;
     }
-    .badge-blue {
-        background-color: #e0f2fe;
-        color: #0369a1;
+    .badge-sell {
+        background-color: #fee2e2;
+        color: #b91c1c;
         padding: 2px 8px;
-        border-radius: 6px;
-        font-weight: 600;
-        font-size: 0.82rem;
+        border-radius: 12px;
+        font-weight: 700;
+        font-size: 12px;
     }
 </style>
 """, unsafe_allow_html=True)
 
-DEFAULT_WATCHLIST = [
-    "HPG", "SSI", "VND", "VIX", "SHS", "HCM", "VCI", "DIG", "DXG", "CEO",
-    "NVL", "PDR", "KBC", "SZC", "IDC", "VCG", "HHV", "LCG", "FCN", "CII",
-    "MWG", "DGW", "FRT", "MSN", "VNM", "FPT", "CMG", "CTR", "DGC", "DCM",
-    "DPM", "CSV", "PVD", "PVS", "BSR", "GAS", "PLX", "TCB", "MBB", "STB",
-    "VPB", "ACB", "CTG", "BID", "VCB", "LPB", "HDB", "TPB", "GEX", "HSG", "NKG"
-]
-
+# ================= HÀM ĐỊNH DẠNG SỐ CHUẨN VIỆT NAM =================
 def fmt_vn(val, decimals=2):
-    if val is None or (isinstance(val, float) and np.isnan(val)):
-        return "—"
+    if val is None or pd.isna(val):
+        return "-"
     s = f"{val:,.{decimals}f}"
-    return s.replace(",", "_").replace(".", ",").replace("_", ".")
+    return s.replace(",", "X").replace(".", ",").replace("X", ".")
 
+# ================= TẢI DỮ LIỆU TỪ API VNDIRECT / DNSE =================
 @st.cache_data(ttl=300)
-def fetch_vndirect_ohlcv(symbol: str, days: int = 800) -> pd.DataFrame:
-    end_dt = datetime.now()
-    start_dt = end_dt - timedelta(days=days)
-    url = (
-        f"https://dchart-api.vndirect.com.vn/dchart/history"
-        f"?resolution=D&symbol={symbol}&from={int(start_dt.timestamp())}&to={int(end_dt.timestamp())}"
-    )
+def fetch_stock_data(symbol, resolution="D", days=650):
+    end_ts = int(datetime.now().timestamp())
+    start_ts = int((datetime.now() - timedelta(days=days)).timestamp())
+    url = f"https://dchart-api.vndirect.com.vn/dchart/history?resolution={resolution}&symbol={symbol.upper()}&from={start_ts}&to={end_ts}"
     headers = {"User-Agent": "Mozilla/5.0"}
     try:
-        resp = requests.get(url, headers=headers, timeout=10)
-        data = resp.json()
-        if data.get("s") != "ok" or not data.get("t"):
-            return pd.DataFrame()
-        df = pd.DataFrame({
-            "Date": pd.to_datetime(data["t"], unit="s") + timedelta(hours=7),
-            "Open": np.array(data["o"], dtype=float),
-            "High": np.array(data["h"], dtype=float),
-            "Low": np.array(data["l"], dtype=float),
-            "Close": np.array(data["c"], dtype=float),
-            "Volume": np.array(data["v"], dtype=float),
-        })
-        df["Date"] = df["Date"].dt.normalize()
-        df = df.drop_duplicates(subset=["Date"]).sort_values("Date").reset_index(drop=True)
-        return df
+        res = requests.get(url, headers=headers, timeout=8)
+        data = res.json()
+        if data.get("s") == "ok" and len(data.get("t", [])) > 0:
+            df = pd.DataFrame({
+                "time": pd.to_datetime(data["t"], unit="s"),
+                "open": [float(x) for x in data["o"]],
+                "high": [float(x) for x in data["h"]],
+                "low": [float(x) for x in data["l"]],
+                "close": [float(x) for x in data["c"]],
+                "volume": [float(x) for x in data["v"]]
+            })
+            df = df.sort_values("time").reset_index(drop=True)
+            return df
     except Exception:
-        return pd.DataFrame()
+        pass
+    return pd.DataFrame()
 
-def compute_rsi(series: pd.Series, period: int = 14) -> pd.Series:
-    delta = series.diff()
+# ================= TÍNH TOÁN CHỈ BÁO ICHISMART & BOLLINGER MTF =================
+def calc_indicators(df):
+    if df.empty or len(df) < 30:
+        return df
+    df = df.copy()
+
+    # Đường Ichimoku Smart Pro: 65, 129, 234 (trung bình đỉnh-đáy)
+    df["ichi_65"] = (df["high"].rolling(65, min_periods=1).max() + df["low"].rolling(65, min_periods=1).min()) / 2
+    df["ichi_129"] = (df["high"].rolling(129, min_periods=1).max() + df["low"].rolling(129, min_periods=1).min()) / 2
+    df["ichi_234"] = (df["high"].rolling(234, min_periods=1).max() + df["low"].rolling(234, min_periods=1).min()) / 2
+
+    # MA20 & MA200
+    df["ma20"] = df["close"].rolling(20, min_periods=1).mean()
+    df["ma200"] = df["close"].rolling(200, min_periods=1).mean()
+    df["vol_ma20"] = df["volume"].rolling(20, min_periods=1).mean()
+
+    # Bollinger Bands (20, 2)
+    std20 = df["close"].rolling(20, min_periods=1).std().fillna(0)
+    df["bb_m"] = df["ma20"]
+    df["bb_u"] = df["bb_m"] + 2 * std20
+    df["bb_l"] = df["bb_m"] - 2 * std20
+
+    # RSI (14)
+    delta = df["close"].diff()
     gain = delta.clip(lower=0)
     loss = -delta.clip(upper=0)
-    avg_gain = gain.ewm(alpha=1/period, min_periods=period, adjust=False).mean()
-    avg_loss = loss.ewm(alpha=1/period, min_periods=period, adjust=False).mean()
+    avg_gain = gain.ewm(alpha=1/14, min_periods=14, adjust=False).mean()
+    avg_loss = loss.ewm(alpha=1/14, min_periods=14, adjust=False).mean()
     rs = avg_gain / avg_loss.replace(0, np.nan)
-    return 100 - (100 / (1 + rs))
+    df["rsi"] = (100 - (100 / (1 + rs))).fillna(50)
 
-def compute_macd(series: pd.Series):
-    ema12 = series.ewm(span=12, adjust=False).mean()
-    ema26 = series.ewm(span=26, adjust=False).mean()
-    macd = ema12 - ema26
-    signal = macd.ewm(span=9, adjust=False).mean()
-    hist = macd - signal
-    return macd, signal, hist
+    # MACD (12, 26, 9)
+    ema12 = df["close"].ewm(span=12, adjust=False).mean()
+    ema26 = df["close"].ewm(span=26, adjust=False).mean()
+    df["macd"] = ema12 - ema26
+    df["macd_signal"] = df["macd"].ewm(span=9, adjust=False).mean()
+    df["macd_hist"] = df["macd"] - df["macd_signal"]
 
-def compute_bb(series: pd.Series, period: int = 20, mult: float = 2.0):
-    mid = series.rolling(period).mean()
-    std = series.rolling(period).std(ddof=0)
-    upper = mid + mult * std
-    lower = mid - mult * std
-    return lower, mid, upper
+    # Phân kỳ dương RSI (PK Dương ▲): Giá tạo đáy thấp hơn nhưng RSI tạo đáy cao hơn trong 10-15 phiên
+    df["pk_duong"] = False
+    if len(df) >= 15:
+        for i in range(12, len(df)):
+            recent_low = df["low"].iloc[i-5:i+1].min()
+            prev_low = df["low"].iloc[i-14:i-5].min()
+            recent_rsi = df["rsi"].iloc[i-5:i+1].min()
+            prev_rsi = df["rsi"].iloc[i-14:i-5].min()
+            if recent_low <= prev_low * 1.005 and recent_rsi > prev_rsi + 2.5 and df["rsi"].iloc[i] < 45:
+                df.loc[df.index[i], "pk_duong"] = True
 
-def detect_bullish_rsi_divergence(df: pd.DataFrame, lookback: int = 35) -> bool:
-    if len(df) < lookback + 5:
-        return False
-    sub = df.iloc[-lookback:].copy().reset_index(drop=True)
-    lows = sub["Low"].values
-    rsis = sub["RSI"].values
-    c_low = lows[-1]
-    c_rsi = rsis[-1]
-    if np.isnan(c_rsi) or c_rsi > 45:
-        return False
-    pivot_indices = []
-    for i in range(2, len(sub) - 4):
-        if lows[i] <= lows[i-1] and lows[i] <= lows[i-2] and lows[i] <= lows[i+1] and lows[i] <= lows[i+2]:
-            pivot_indices.append(i)
-    for idx in reversed(pivot_indices):
-        if c_low < lows[idx] * 0.995 and c_rsi > rsis[idx] + 2.0:
-            return True
-    return False
+    return df
 
-def forecast_cross_sessions(s1: pd.Series, s2: pd.Series, name1: str, name2: str, lookback: int = 5):
-    v1 = s1.dropna()
-    v2 = s2.dropna()
-    if len(v1) < lookback + 1 or len(v2) < lookback + 1:
-        return f"{name1} vs {name2}: Chưa đủ dữ liệu"
-    curr_diff = v1.iloc[-1] - v2.iloc[-1]
-    slope1 = (v1.iloc[-1] - v1.iloc[-lookback]) / (lookback - 1)
-    slope2 = (v2.iloc[-1] - v2.iloc[-lookback]) / (lookback - 1)
-    rel_slope = slope1 - slope2
+def get_mtf_bollinger(symbol):
+    df_d = calc_indicators(fetch_stock_data(symbol, "D", 500))
+    df_w = calc_indicators(fetch_stock_data(symbol, "W", 1500))
+    df_m = calc_indicators(fetch_stock_data(symbol, "M", 3500))
 
-    if abs(curr_diff) < 1e-6:
-        return f"{name1} đang giao cắt {name2}"
+    res = {
+        "d_l": None, "d_u": None, "d_m": None, "d_status": "Bình thường",
+        "w_l": None, "w_u": None, "w_status": "Bình thường",
+        "m_l": None, "m_u": None, "m_status": "Bình thường",
+        "macd_d": "-", "macd_w": "-", "macd_m": "-"
+    }
 
-    if curr_diff < 0:
-        if rel_slope > 0:
-            sessions = int(np.ceil(abs(curr_diff) / rel_slope))
-            if sessions <= 60:
-                return f"{name1} dưới {name2} • Dự kiến cắt LÊN sau ~{sessions} phiên (Tín hiệu TĂNG)"
-            return f"{name1} dưới {name2} • Đang thu hẹp chậm (>60 phiên)"
-        else:
-            return f"{name1} dưới {name2} • Tiếp tục phân kỳ GIẢM"
+    if not df_d.empty:
+        r = df_d.iloc[-1]
+        res["d_l"], res["d_u"], res["d_m"] = r["bb_l"], r["bb_u"], r["bb_m"]
+        if r["high"] >= r["bb_u"] * 0.995:
+            res["d_status"] = "Chạm biên trên D"
+        elif r["low"] <= r["bb_l"] * 1.008:
+            res["d_status"] = "Chạm/Thủng biên dưới D"
+        res["macd_d"] = "Tăng (Trên Signal)" if r["macd"] > r["macd_signal"] else "Giảm (Dưới Signal)"
+
+    if not df_w.empty:
+        r = df_w.iloc[-1]
+        res["w_l"], res["w_u"] = r["bb_l"], r["bb_u"]
+        if r["high"] >= r["bb_u"] * 0.995:
+            res["w_status"] = "Chạm biên trên W"
+        elif r["low"] <= r["bb_l"] * 1.008:
+            res["w_status"] = "Chạm biên dưới W"
+        res["macd_w"] = "Tăng (Trên Signal)" if r["macd"] > r["macd_signal"] else "Giảm (Dưới Signal)"
+
+    if not df_m.empty:
+        r = df_m.iloc[-1]
+        res["m_l"], res["m_u"] = r["bb_l"], r["bb_u"]
+        if r["high"] >= r["bb_u"] * 0.995:
+            res["m_status"] = "Chạm biên trên M"
+        elif r["low"] <= r["bb_l"] * 1.008:
+            res["m_status"] = "Chạm biên dưới M"
+        res["macd_m"] = "Tăng (Trên Signal)" if r["macd"] > r["macd_signal"] else "Giảm (Dưới Signal)"
+
+    return df_d, res
+
+def predict_crossover(df, col_fast, col_slow):
+    if len(df) < 5:
+        return "Chưa đủ dữ liệu"
+    diff_now = df[col_fast].iloc[-1] - df[col_slow].iloc[-1]
+    diff_prev = df[col_fast].iloc[-4] - df[col_slow].iloc[-4]
+    slope = (diff_now - diff_prev) / 3.0
+    if diff_now > 0:
+        if slope >= 0:
+            return "Xu hướng TĂNG mở rộng"
+        bars = int(abs(diff_now / slope)) if abs(slope) > 1e-5 else 99
+        return f"Đang TĂNG (Dự báo cắt xuống ~{min(bars, 60)}p)"
     else:
-        if rel_slope < 0:
-            sessions = int(np.ceil(abs(curr_diff) / abs(rel_slope)))
-            if sessions <= 60:
-                return f"{name1} trên {name2} • Dự kiến cắt XUỐNG sau ~{sessions} phiên (Cảnh báo GIẢM)"
-            return f"{name1} trên {name2} • Đang duy trì trên (chưa cắt trong 60 phiên)"
-        else:
-            return f"{name1} trên {name2} • Tiếp tục mở rộng đà TĂNG"
+        if slope <= 0:
+            return "Xu hướng GIẢM mở rộng"
+        bars = int(abs(diff_now / slope)) if abs(slope) > 1e-5 else 99
+        return f"Đang GIẢM (Dự báo cắt lên ~{min(bars, 60)}p)"
 
-def analyze_symbol(symbol: str, df_raw: pd.DataFrame):
-    if df_raw is None or len(df_raw) < 250:
+# ================= 1. BANNER CẢNH BÁO RỦI RO THỊ TRƯỜNG CHUNG (VN-INDEX) =================
+def render_vnindex_banner():
+    df_vni = calc_indicators(fetch_stock_data("VNINDEX", "D", 450))
+    if df_vni.empty or len(df_vni) < 20:
+        st.markdown("""
+        <div class="market-banner banner-warning">
+            <div><b>⚠️ THỊ TRƯỜNG CHUNG (VN-INDEX):</b> Không tải được dữ liệu VN-Index theo thời gian thực. Khuyến nghị quản trị rủi ro chặt chẽ, duy trì tỷ trọng an toàn.</div>
+        </div>
+        """, unsafe_allow_html=True)
+        return "UNKNOWN"
+
+    last = df_vni.iloc[-1]
+    prev = df_vni.iloc[-2]
+    vni_close = last["close"]
+    vni_chg = vni_close - prev["close"]
+    vni_pct = (vni_chg / prev["close"]) * 100
+    ma20 = last["ma20"]
+    ma200 = last["ma200"]
+    # Tính thanh khoản VN-Index (Nghìn Tỷ)
+    liq_ty = (last["volume"] * vni_close) / 1e9 if last["volume"] > 1e6 else last["volume"] / 1e3
+
+    if vni_close < ma20 and vni_close < ma200:
+        regime = "DOWNTREND"
+        st.markdown(f"""
+        <div class="market-banner banner-danger">
+            <div>
+                <b>🚨 CẢNH BÁO RỦI RO CAO (DOWNTREND):</b> VN-Index đạt <b>{fmt_vn(vni_close)}</b> ({fmt_vn(vni_chg)} điểm | {fmt_vn(vni_pct)}%) — Nằm dưới cả <b>MA20 ({fmt_vn(ma20)})</b> và <b>MA200 ({fmt_vn(ma200)})</b>.<br>
+                👉 <b>Khuyến nghị hành động:</b> Hạ tỷ trọng cổ phiếu về mức phòng thủ <b>20% – 30% NAV</b>, ngưng mua đuổi breakout, ưu tiên chế độ <b>🛡️ Bắt Đáy Hồi T+</b> khi có tín hiệu quá bán.
+            </div>
+            <div style="text-align:right; font-weight:700;">Thanh khoản: {fmt_vn(liq_ty, 1)} Nghìn Tỷ</div>
+        </div>
+        """, unsafe_allow_html=True)
+    elif vni_close < ma20:
+        regime = "WEAK"
+        st.markdown(f"""
+        <div class="market-banner banner-warning">
+            <div>
+                <b>⚠️ THỊ TRƯỜNG SUY YẾU NGẮN HẠN:</b> VN-Index đạt <b>{fmt_vn(vni_close)}</b> ({fmt_vn(vni_chg)} điểm | {fmt_vn(vni_pct)}%) — Đã mất mốc <b>MA20 ({fmt_vn(ma20)})</b> (MA200: {fmt_vn(ma200)}).<br>
+                👉 <b>Khuyến nghị hành động:</b> Hạ tỷ trọng xuống <b>20% – 30% NAV</b>, cơ cấu danh mục yếu và chỉ giải ngân thăm dò tại vùng hỗ trợ hoặc chế độ <b>🛡️ Bắt Đáy Hồi T+</b>.
+            </div>
+            <div style="text-align:right; font-weight:700;">Thanh khoản: {fmt_vn(liq_ty, 1)} Nghìn Tỷ</div>
+        </div>
+        """, unsafe_allow_html=True)
+    else:
+        regime = "UPTREND"
+        st.markdown(f"""
+        <div class="market-banner banner-safe">
+            <div>
+                <b>✅ THỊ TRƯỜNG TÍCH CỰC (UPTREND):</b> VN-Index đạt <b>{fmt_vn(vni_close)}</b> (+{fmt_vn(vni_chg)} điểm | +{fmt_vn(vni_pct)}%) — Giữ vững trên <b>MA20 ({fmt_vn(ma20)})</b> và <b>MA200 ({fmt_vn(ma200)})</b>.<br>
+                👉 <b>Khuyến nghị hành động:</b> Có thể duy trì tỷ trọng <b>60% – 80% NAV</b>, ưu tiên <b>⚡ Lướt T+</b>, <b>🎯 Săn Điểm Nổ</b> và <b>📈 Cơ Sở VIP</b>.
+            </div>
+            <div style="text-align:right; font-weight:700;">Thanh khoản: {fmt_vn(liq_ty, 1)} Nghìn Tỷ</div>
+        </div>
+        """, unsafe_allow_html=True)
+    return regime
+
+market_regime = render_vnindex_banner()
+
+# ================= HEADER & THANH CHỌN 5 CHẾ ĐỘ =================
+st.markdown('<div class="main-title">📊 ICHISMART PRO — HỆ THỐNG PHÂN TÍCH & LỌC CỔ PHIẾU ĐA KHUNG</div>', unsafe_allow_html=True)
+st.markdown('<div class="sub-title">Kết hợp Ichimoku Smart (65 – 129 – 234), Bollinger Bands Đa Khung (D/W/M), RSI Phân Kỳ & Dòng Tiền</div>', unsafe_allow_html=True)
+
+if "active_mode" not in st.session_state:
+    st.session_state.active_mode = "🛡️ Bắt Đáy Hồi T+" if market_regime in ["DOWNTREND", "WEAK"] else "⚡ Lướt T+"
+
+c1, c2, c3, c4, c5 = st.columns(5)
+with c1:
+    if st.button("⚡ Lướt T+"):
+        st.session_state.active_mode = "⚡ Lướt T+"
+with c2:
+    if st.button("🎯 Săn Điểm Nổ"):
+        st.session_state.active_mode = "🎯 Săn Điểm Nổ"
+with c3:
+    if st.button("📈 Cơ Sở VIP"):
+        st.session_state.active_mode = "📈 Cơ Sở VIP"
+with c4:
+    if st.button("🔥 Phái Sinh"):
+        st.session_state.active_mode = "🔥 Phái Sinh"
+with c5:
+    if st.button("🛡️ Bắt Đáy Hồi T+"):
+        st.session_state.active_mode = "🛡️ Bắt Đáy Hồi T+"
+
+mode = st.session_state.active_mode
+
+# Thông tin quy tắc chiến lược đang chọn
+mode_descriptions = {
+    "⚡ Lướt T+": "<b>Chế độ ⚡ Lướt T+:</b> Tìm cổ phiếu vượt MA20 & Ichi 65, RSI 50–70, thanh khoản bùng nổ > 120% MA20. Chốt lời +7% đến +10%, cắt lỗ -4%.",
+    "🎯 Săn Điểm Nổ": "<b>Chế độ 🎯 Săn Điểm Nổ (Tại nền):</b> Lọc cổ phiếu tích lũy chặt biên độ hẹp (< 8%) đủ nền 20 phiên trên MA20, chờ phiên bùng nổ dòng tiền.",
+    "📈 Cơ Sở VIP": "<b>Chế độ 📈 Cơ Sở VIP:</b> Cổ phiếu xu hướng trung-dài hạn mạnh, nằm trên cả 3 đường Ichi 65, 129, 234 và MACD Ngày/Tuần đồng thuận tăng.",
+    "🔥 Phái Sinh": "<b>Chế độ 🔥 Phái Sinh (VN30F1M / VN30):</b> Theo dõi động lượng ngắn hạn so với Ichi 65, RSI và điểm đảo chiều biên Bollinger.",
+    "🛡️ Bắt Đáy Hồi T+": "<b>Chế độ 🛡️ Bắt Đáy Hồi T+ (Chuyên trị Downtrend / Thị trường yếu):</b><br>• <b>Điều kiện MUA:</b> Giá nhúng chạm/thủng biên dưới BB Ngày (<code>Low ≤ BB_Lower_D × 1,008</code>), quá bán (<code>RSI &lt; 38</code>) hoặc có <b>Phân kỳ dương RSI (PK Dương ▲)</b>, kèm <b>nến xanh rút chân (Close &gt; Open)</b> và lực cầu bắt đáy (<code>Volume ≥ 85% MA20</code>).<br>• <b>Điều kiện BÁN tự động:</b> Chốt lời ngắn gọn khi giá hồi chạm đường giữa <b>BB20 (MA20 Ngày)</b> hoặc đạt <b>+6%</b>; cắt lỗ dứt khoát tại <b>-3,5%</b> nếu nhịp hồi thất bại."
+}
+st.info(mode_descriptions[mode], icon="📌")
+
+# ================= THANH NHẬP MÃ & BỘ LỌC NHANH =================
+DEFAULT_WATCHLIST = [
+    "HPG", "SSI", "VND", "VCI", "HCM", "MBB", "TCB", "CTG", "STB", "VPB",
+    "ACB", "MWG", "FPT", "DIG", "DXG", "PDR", "NVL", "HSG", "NKG", "PVD",
+    "PVS", "GEX", "VIX", "DBC", "FRT", "KBC", "SZC", "VHM", "VIC", "MSN"
+]
+
+col_in1, col_in2, col_in3 = st.columns([2, 3, 2])
+with col_in1:
+    selected_symbol = st.text_input("🔍 Nhập mã cổ phiếu phân tích chi tiết:", value="HPG").strip().upper()
+with col_in2:
+    custom_list_str = st.text_input(
+        "📋 Danh sách mã quét bộ lọc (cách nhau dấu phẩy):",
+        value=", ".join(DEFAULT_WATCHLIST[:15])
+    )
+with col_in3:
+    only_signal = st.selectbox("🎯 Lọc hiển thị bảng quét:", ["Tất cả mã trong danh sách", "Chỉ hiện mã ĐẠT ĐIỀU KIỆN MUA"])
+
+# ================= HÀM ĐÁNH GIÁ TÍN HIỆU TỪNG MÃ =================
+def evaluate_stock(symbol, active_mode):
+    df_d, mtf = get_mtf_bollinger(symbol)
+    if df_d.empty or len(df_d) < 25:
         return None
-    df = df_raw.copy()
 
-    # Ichimoku & Extended Lines (65, 129, 234)
-    df["Tenkan"] = (df["High"].rolling(9).max() + df["Low"].rolling(9).min()) / 2
-    df["Kijun"] = (df["High"].rolling(26).max() + df["Low"].rolling(26).min()) / 2
-    df["SpanA"] = ((df["Tenkan"] + df["Kijun"]) / 2).shift(26)
-    df["SpanB"] = ((df["High"].rolling(52).max() + df["Low"].rolling(52).min()) / 2).shift(26)
+    last = df_d.iloc[-1]
+    prev = df_d.iloc[-2]
+    c = last["close"]
+    o = last["open"]
+    h = last["high"]
+    l = last["low"]
+    vol = last["volume"]
+    vol_ma20 = last["vol_ma20"]
+    rsi = last["rsi"]
+    pk_duong = last["pk_duong"]
+    bb_l_d = last["bb_l"]
+    bb_m_d = last["bb_m"]
+    bb_u_d = last["bb_u"]
+    i65 = last["ichi_65"]
+    i129 = last["ichi_129"]
+    i234 = last["ichi_234"]
 
-    df["Line65"] = (df["High"].rolling(65).max() + df["Low"].rolling(65).min()) / 2
-    df["Line129"] = (df["High"].rolling(129).max() + df["Low"].rolling(129).min()) / 2
-    df["Line234"] = (df["High"].rolling(234).max() + df["Low"].rolling(234).min()) / 2
+    chg_pct = ((c - prev["close"]) / prev["close"]) * 100
+    vol_ratio = (vol / vol_ma20 * 100) if vol_ma20 > 0 else 0
 
-    df["MA20"] = df["Close"].rolling(20).mean()
-    df["MA50"] = df["Close"].rolling(50).mean()
-    df["MA200"] = df["Close"].rolling(200).mean()
-    df["VolMA20"] = df["Volume"].rolling(20).mean()
+    # Kiểm tra độ dài tích lũy nền 20 phiên
+    recent20 = df_d.tail(20)
+    range20_pct = ((recent20["high"].max() - recent20["low"].min()) / recent20["low"].min()) * 100
+    base_status = "Đủ nền 20/20p • Sẵn sàng nổ" if range20_pct <= 9.5 else f"Biên độ 20p: {fmt_vn(range20_pct, 1)}%"
 
-    df["RSI"] = compute_rsi(df["Close"], 14)
-    df["MACD"], df["MACD_Sig"], df["MACD_Hist"] = compute_macd(df["Close"])
-    df["BB_L"], df["BB_M"], df["BB_U"] = compute_bb(df["Close"], 20, 2.0)
+    # Điều kiện chế độ 5: 🛡️ Bắt Đáy Hồi T+
+    cond_bb_touch = l <= bb_l_d * 1.008
+    cond_rsi_oversold = (rsi < 38) or bool(pk_duong)
+    cond_green_hammer = c > o
+    cond_vol_dip = vol >= 0.85 * vol_ma20
+    is_bounce_buy = cond_bb_touch and cond_rsi_oversold and cond_green_hammer and cond_vol_dip
 
-    # Weekly & Monthly Resampling for MTF Bollinger & MACD
-    df_idx = df.set_index("Date")
-    df_w = df_idx.resample("W-FRI").agg({
-        "Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"
-    }).dropna()
-    df_m = df_idx.resample("ME").agg({
-        "Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"
-    }).dropna()
+    # Mức chốt lời & cắt lỗ tự động cho Bắt Đáy Hồi T+
+    tp_bb_pct = ((bb_m_d - c) / c) * 100 if c > 0 else 0
+    tp_price_6 = c * 1.06
+    tp_target_price = min(bb_m_d, tp_price_6) if bb_m_d > c else tp_price_6
+    tp_target_pct = ((tp_target_price - c) / c) * 100
+    sl_price = c * (1 - 0.035)
 
-    w_bb_l, w_bb_m, w_bb_u = compute_bb(df_w["Close"], 20, 2.0)
-    m_bb_l, m_bb_m, m_bb_u = compute_bb(df_m["Close"], 20, 2.0)
+    # Đánh giá tín hiệu theo chế độ đang chọn
+    signal_label = "THEO DÕI"
+    signal_reason = "Chưa đạt đủ tiêu chí"
+    is_match = False
 
-    w_macd, w_sig, _ = compute_macd(df_w["Close"])
-    m_macd, m_sig, _ = compute_macd(df_m["Close"])
+    if active_mode == "🛡️ Bắt Đáy Hồi T+":
+        if is_bounce_buy:
+            is_match = True
+            signal_label = "MUA BẮT ĐÁY T+"
+            pk_txt = " + PK Dương ▲" if pk_duong else ""
+            signal_reason = f"Chạm biên dưới BB ({fmt_vn(bb_l_d)}), RSI={fmt_vn(rsi,1)}{pk_txt}, Nến xanh rút chân, Vol={fmt_vn(vol_ratio,0)}% MA20"
+        elif cond_bb_touch and cond_rsi_oversold:
+            signal_label = "CHỜ NẾN XANH/VOL"
+            signal_reason = f"Đã quá bán (RSI {fmt_vn(rsi,1)}) tại biên dưới BB, chờ nến xanh Close>Open & Vol≥85%"
+        else:
+            signal_reason = f"RSI {fmt_vn(rsi,1)} | Cách biên dưới BB {fmt_vn((l - bb_l_d)/bb_l_d*100, 1)}%"
 
-    last = df.iloc[-1]
-    prev = df.iloc[-2]
-    c = last["Close"]
-    o = last["Open"]
-    h = last["High"]
-    l = last["Low"]
-    pct_chg = (c - prev["Close"]) / prev["Close"] * 100 if prev["Close"] > 0 else 0
+    elif active_mode == "⚡ Lướt T+":
+        if c > bb_m_d and c > i65 and 48 <= rsi <= 72 and vol_ratio >= 115:
+            is_match = True
+            signal_label = "MUA LƯỚT T+"
+            signal_reason = f"Vượt MA20 & Ichi 65, RSI={fmt_vn(rsi,1)}, Vol={fmt_vn(vol_ratio,0)}% MA20"
+        else:
+            signal_reason = f"Giá {'trên' if c > bb_m_d else 'dưới'} MA20, Vol={fmt_vn(vol_ratio,0)}%"
 
-    # Bollinger D/W/M values & touch status
-    d_l, d_u = last["BB_L"], last["BB_U"]
-    wl = w_bb_l.iloc[-1] if len(w_bb_l.dropna()) > 0 else np.nan
-    wu = w_bb_u.iloc[-1] if len(w_bb_u.dropna()) > 0 else np.nan
-    ml = m_bb_l.iloc[-1] if len(m_bb_l.dropna()) > 0 else np.nan
-    mu = m_bb_u.iloc[-1] if len(m_bb_u.dropna()) > 0 else np.nan
+    elif active_mode == "🎯 Săn Điểm Nổ":
+        if range20_pct <= 9.5 and c >= bb_m_d * 0.99:
+            is_match = True
+            signal_label = "SĂN ĐIỂM NỔ"
+            signal_reason = f"{base_status}, RSI={fmt_vn(rsi,1)}"
+        else:
+            signal_reason = base_status
 
-    def check_bb_touch(low_v, high_v, close_v, bb_low, bb_up):
-        if np.isnan(bb_low) or np.isnan(bb_up):
-            return "—"
-        if low_v <= bb_low * 1.005 or close_v <= bb_low * 1.005:
-            return "Chạm Dưới"
-        if high_v >= bb_up * 0.995 or close_v >= bb_up * 0.995:
-            return "Chạm Trên"
-        return "Trong dải"
+    elif active_mode == "📈 Cơ Sở VIP":
+        if c > i65 and c > i129 and c > i234 and mtf["macd_d"].startswith("Tăng"):
+            is_match = True
+            signal_label = "MUA CƠ SỞ VIP"
+            signal_reason = "Trên cả 3 đường Ichi 65/129/234 & MACD Ngày tăng"
+        else:
+            signal_reason = "Chưa đồng thuận trên 3 đường Ichi & MACD"
 
-    touch_d = check_bb_touch(l, h, c, d_l, d_u)
-    touch_w = check_bb_touch(df_w["Low"].iloc[-1], df_w["High"].iloc[-1], df_w["Close"].iloc[-1], wl, wu) if len(df_w) > 0 else "—"
-    touch_m = check_bb_touch(df_m["Low"].iloc[-1], df_m["High"].iloc[-1], df_m["Close"].iloc[-1], ml, mu) if len(df_m) > 0 else "—"
+    elif active_mode == "🔥 Phái Sinh":
+        if c > i65 and rsi > 52:
+            is_match = True
+            signal_label = "LONG / TÍCH CỰC"
+            signal_reason = f"Trên Ichi 65 ({fmt_vn(i65)}), RSI={fmt_vn(rsi,1)}"
+        elif c < i65 and rsi < 48:
+            is_match = True
+            signal_label = "SHORT / SUY YẾU"
+            signal_reason = f"Dưới Ichi 65 ({fmt_vn(i65)}), RSI={fmt_vn(rsi,1)}"
 
-    bb_touch_summary = f"D: {touch_d} | W: {touch_w} | M: {touch_m}"
-    bb_range_mtf = f"D-{fmt_vn(d_l)}/{fmt_vn(d_u)}; W-{fmt_vn(wl)}/{fmt_vn(wu)}; M-{fmt_vn(ml)}/{fmt_vn(mu)}"
-
-    # MACD D/W/M Trend
-    macd_d_trend = "Uptrend" if last["MACD"] > last["MACD_Sig"] else "Downtrend"
-    macd_w_trend = "Uptrend" if (len(w_macd) > 0 and w_macd.iloc[-1] > w_sig.iloc[-1]) else "Downtrend"
-    macd_m_trend = "Uptrend" if (len(m_macd) > 0 and m_macd.iloc[-1] > m_sig.iloc[-1]) else "Downtrend"
-    macd_mtf_str = f"D: {macd_d_trend} | W: {macd_w_trend} | M: {macd_m_trend}"
-
-    # Bullish RSI Divergence
-    pk_duong = detect_bullish_rsi_divergence(df)
-
-    # 20-bar base accumulation check
-    recent20 = df.iloc[-20:]
-    amp20 = (recent20["High"].max() - recent20["Low"].min()) / recent20["Low"].min() * 100
-    base_status = "Đủ nền 20/20p • Sẵn sàng nổ" if amp20 <= 12.0 else f"Biên độ nền 20p: {fmt_vn(amp20, 1)}%"
-
-    # T+ Win Probability (5 sessions)
-    future_ret = df["Close"].shift(-5) / df["Close"] - 1
-    valid_ret = future_ret.dropna()
-    prob_t_plus = (valid_ret > 0).mean() * 100 if len(valid_ret) > 20 else 50.0
-
-    # Strategy Mode Flags
-    vol_ratio = last["Volume"] / last["VolMA20"] if last["VolMA20"] > 0 else 1.0
-    above_kijun = c > last["Kijun"]
-    above_cloud = c > max(last["SpanA"], last["SpanB"]) if not np.isnan(last["SpanA"]) else above_kijun
-
-    # Mode 1: Lướt T+
-    cond_t_plus = above_kijun and (45 <= last["RSI"] <= 68) and (vol_ratio >= 1.1) and (pct_chg > 0)
-    # Mode 2: Săn Điểm Nổ
-    cond_breakout = (amp20 <= 12.5) and above_kijun and (vol_ratio >= 1.2)
-    # Mode 3: Cơ Sở VIP
-    cond_vip = above_cloud and (c > last["MA200"]) and (macd_d_trend == "Uptrend") and (macd_w_trend == "Uptrend")
-    # Mode 4: Phái Sinh (Biến động mạnh + xu hướng rõ)
-    cond_deriv = (abs(pct_chg) >= 1.5) and (vol_ratio >= 1.2)
-    # Mode 5: Bắt Đáy Hồi T+ (Downtrend Bounce)
-    touch_lower_bb = (l <= d_l * 1.005) or (c <= d_l * 1.005)
-    oversold_or_div = (last["RSI"] < 38) or pk_duong
-    bullish_reversal_candle = (c >= o) or ((c - l) > (h - l) * 0.55)
-    cond_downtrend_bounce = touch_lower_bb and oversold_or_div and bullish_reversal_candle
-
-    # Trade Plan Calculation (Mode-aware)
-    if cond_downtrend_bounce and not above_kijun:
-        buy_zone = f"{fmt_vn(l)} – {fmt_vn(c)}"
-        tp_price = min(last["BB_M"], c * 1.06) if not np.isnan(last["BB_M"]) else c * 1.06
-        sl_price = min(l * 0.985, c * 0.965)
-        tp_pct = (tp_price - c) / c * 100
-        sl_pct = (sl_price - c) / c * 100
-        signal_label = "MUA BẮT ĐÁY HỒI T+"
-    elif above_kijun and (cond_t_plus or cond_breakout or cond_vip):
-        buy_zone = f"{fmt_vn(last['Kijun'])} – {fmt_vn(c)}"
-        tp_price = c * 1.08
-        sl_price = c * 0.945
-        tp_pct = 8.0
-        sl_pct = -5.5
-        signal_label = "MUA THEO XU HƯỚNG"
-    else:
-        buy_zone = f"{fmt_vn(d_l)} – {fmt_vn(last['Kijun'])}"
-        tp_price = c * 1.06
-        sl_price = c * 0.95
-        tp_pct = 6.0
-        sl_pct = -5.0
-        signal_label = "THEO DÕI / CHỜ ĐIỂM VÀO"
-
-    # Line Cross Forecasts (65, 129, 234)
-    cross_65_129 = forecast_cross_sessions(df["Line65"], df["Line129"], "Đường 65", "Đường 129")
-    cross_129_234 = forecast_cross_sessions(df["Line129"], df["Line234"], "Đường 129", "Đường 234")
-    cross_65_234 = forecast_cross_sessions(df["Line65"], df["Line234"], "Đường 65", "Đường 234")
+    bb_mtf_str = (
+        f"D-{fmt_vn(mtf['d_l'])}/{fmt_vn(mtf['d_u'])}; "
+        f"W-{fmt_vn(mtf['w_l'])}/{fmt_vn(mtf['w_u'])}; "
+        f"M-{fmt_vn(mtf['m_l'])}/{fmt_vn(mtf['m_u'])}"
+    )
+    bb_touch_summary = f"{mtf['d_status']} | {mtf['w_status']} | {mtf['m_status']}"
 
     return {
         "symbol": symbol,
-        "df": df,
+        "df_d": df_d,
+        "mtf": mtf,
         "close": c,
-        "pct_chg": pct_chg,
-        "volume": last["Volume"],
-        "vol_ma20": last["VolMA20"],
+        "chg_pct": chg_pct,
+        "rsi": rsi,
+        "pk_duong": "PK Dương ▲" if pk_duong else "Không",
         "vol_ratio": vol_ratio,
-        "rsi": last["RSI"],
-        "kijun": last["Kijun"],
-        "tenkan": last["Tenkan"],
-        "ma20": last["MA20"],
-        "ma200": last["MA200"],
-        "line65": last["Line65"],
-        "line129": last["Line129"],
-        "line234": last["Line234"],
+        "bb_mtf_str": bb_mtf_str,
         "bb_touch_summary": bb_touch_summary,
-        "bb_range_mtf": bb_range_mtf,
-        "macd_mtf_str": macd_mtf_str,
-        "pk_duong": pk_duong,
-        "base_status": base_status,
-        "prob_t_plus": prob_t_plus,
-        "cond_t_plus": cond_t_plus,
-        "cond_breakout": cond_breakout,
-        "cond_vip": cond_vip,
-        "cond_deriv": cond_deriv,
-        "cond_downtrend_bounce": cond_downtrend_bounce,
         "signal_label": signal_label,
-        "buy_zone": buy_zone,
-        "tp_price": tp_price,
+        "signal_reason": signal_reason,
+        "is_match": is_match,
+        "tp_target_price": tp_target_price,
+        "tp_target_pct": tp_target_pct,
+        "bb_m_d": bb_m_d,
         "sl_price": sl_price,
-        "tp_pct": tp_pct,
-        "sl_pct": sl_pct,
-        "cross_65_129": cross_65_129,
-        "cross_129_234": cross_129_234,
-        "cross_65_234": cross_65_234,
+        "base_status": base_status
     }
 
-# --- HEADER ---
-st.markdown("""
-<div class="main-header">
-    <h2>📈 IchiSmart Pro & Bollinger MTF — Robot Tín Hiệu Chứng Khoán</h2>
-    <p>Hệ thống lọc đa khung thời gian (D/W/M) • Ichimoku Mở Rộng (65 – 129 – 234) • Bộ Lọc Bắt Đáy Downtrend</p>
-</div>
-""", unsafe_allow_html=True)
+# ================= BẢNG QUÉT DANH SÁCH CỔ PHIẾU =================
+symbols_to_scan = [s.strip().upper() for s in custom_list_str.split(",") if s.strip()]
+if selected_symbol and selected_symbol not in symbols_to_scan:
+    symbols_to_scan.insert(0, selected_symbol)
 
-# --- VN-INDEX MARKET STATUS & DOWNTREND WARNING BANNER ---
-df_vni = fetch_vndirect_ohlcv("VNINDEX", days=400)
-vni_is_downtrend = False
-if not df_vni.empty and len(df_vni) >= 200:
-    df_vni["MA20"] = df_vni["Close"].rolling(20).mean()
-    df_vni["MA200"] = df_vni["Close"].rolling(200).mean()
-    vni_last = df_vni.iloc[-1]
-    vni_prev = df_vni.iloc[-2]
-    vni_c = vni_last["Close"]
-    vni_chg = vni_c - vni_prev["Close"]
-    vni_pct = vni_chg / vni_prev["Close"] * 100
-    vni_ma20 = vni_last["MA20"]
-    vni_ma200 = vni_last["MA200"]
-    # Estimate liquidity in Nghìn Tỷ VND
-    vni_liq_nghin_ty = (vni_last["Volume"] * vni_c * 1000) / 1e12 if vni_last["Volume"] < 5e6 else (vni_last["Volume"] * 22000) / 1e12
-    if vni_liq_nghin_ty < 1 or vni_liq_nghin_ty > 100:
-        vni_liq_nghin_ty = vni_last["Volume"] / 45_000_000
+scan_results = []
+with st.spinner("Đang quét dữ liệu đa khung thời gian (D / W / M)..."):
+    for sym in symbols_to_scan:
+        item = evaluate_stock(sym, mode)
+        if item:
+            if only_signal == "Chỉ hiện mã ĐẠT ĐIỀU KIỆN MUA" and not item["is_match"]:
+                continue
+            scan_results.append(item)
 
-    vni_is_downtrend = (vni_c < vni_ma20) or (vni_c < vni_ma200)
-    trend_tag = "⚠️ XU HƯỚNG GIẢM / ĐIỀU CHỈNH" if vni_is_downtrend else "✅ XU HƯỚNG TĂNG ỔN ĐỊNH"
+st.markdown(f"### 📋 Bảng Lọc Tín Hiệu — Chế Độ: {mode}")
+if scan_results:
+    rows_html = ""
+    for r in scan_results:
+        badge_cls = "badge-buy"
+        if "BẮT ĐÁY" in r["signal_label"]:
+            badge_cls = "badge-bounce"
+        elif "CHỜ" in r["signal_label"] or "THEO DÕI" in r["signal_label"]:
+            badge_cls = "badge-watch"
+        elif "SHORT" in r["signal_label"]:
+            badge_cls = "badge-sell"
+
+        chg_color = "#16a34a" if r["chg_pct"] >= 0 else "#dc2626"
+        tp_sl_col = (
+            f"TP: <b>{fmt_vn(r['tp_target_price'])}</b> (+{fmt_vn(r['tp_target_pct'],1)}% / BB20: {fmt_vn(r['bb_m_d'])}) | "
+            f"SL: <b style='color:#dc2626'>{fmt_vn(r['sl_price'])}</b> (-3,5%)"
+            if mode == "🛡️ Bắt Đáy Hồi T+" else r["base_status"]
+        )
+        rows_html += f"""
+        <tr>
+            <td><b>{r['symbol']}</b></td>
+            <td style="color:{chg_color}; font-weight:700;">{fmt_vn(r['close'])} ({fmt_vn(r['chg_pct'])}%)</td>
+            <td><span class="{badge_cls}">{r['signal_label']}</span></td>
+            <td><b>{fmt_vn(r['rsi'], 1)}</b> ({r['pk_duong']})</td>
+            <td>{fmt_vn(r['vol_ratio'], 0)}%</td>
+            <td style="font-size:12px;">{r['bb_mtf_str']}<br><span style="color:#0369a1;">{r['bb_touch_summary']}</span></td>
+            <td style="font-size:12px;">{r['signal_reason']}<br><span style="color:#475569;">{tp_sl_col}</span></td>
+        </tr>
+        """
 
     st.markdown(f"""
-    <div class="vnindex-card">
-        <b>📊 VN-INDEX: {fmt_vn(vni_c)} điểm</b>
-        ({'+' if vni_chg >= 0 else ''}{fmt_vn(vni_chg)} | {'+' if vni_pct >= 0 else ''}{fmt_vn(vni_pct)}%)
-        &nbsp;•&nbsp; <b>MA20:</b> {fmt_vn(vni_ma20)} &nbsp;•&nbsp; <b>MA200:</b> {fmt_vn(vni_ma200)}
-        &nbsp;•&nbsp; <b>Thanh khoản:</b> ~{fmt_vn(vni_liq_nghin_ty, 1)} Nghìn Tỷ
-        &nbsp;•&nbsp; <b>Trạng thái:</b> {trend_tag}
+    <div style="overflow-x:auto; margin-bottom:18px;">
+        <table class="stat-table">
+            <thead>
+                <tr>
+                    <th>Mã CP</th>
+                    <th>Giá / %</th>
+                    <th>Tín Hiệu</th>
+                    <th>RSI / Phân Kỳ</th>
+                    <th>Vol / MA20</th>
+                    <th>Bollinger (D / W / M) & Trạng Thái Chạm Biên</th>
+                    <th>Chi Tiết Điều Kiện & Mục Tiêu Chốt Lời / Cắt Lỗ</th>
+                </tr>
+            </thead>
+            <tbody>
+                {rows_html}
+            </tbody>
+        </table>
     </div>
     """, unsafe_allow_html=True)
-
-    if vni_is_downtrend:
-        st.markdown("""
-        <div class="downtrend-banner">
-            <b>🛡️ CẢNH BÁO THỊ TRƯỜNG CHUNG (VN-INDEX DƯỚI MA20 / MA200):</b>
-            Thị trường đang trong pha giảm hoặc suy yếu ngắn hạn, các lệnh mua breakout dễ gặp bẫy bull-trap.
-            Khuyến nghị ưu tiên chế độ <b>🛡️ Bắt Đáy Hồi T+</b>, giới hạn giải ngân tối đa <b>20% – 30% NAV</b>,
-            không dùng margin, chốt lời chủ động khi hồi chạm <b>MA20 (+4% đến +6%)</b> và cắt lỗ dứt khoát tại <b>-3,5%</b>.
-        </div>
-        """, unsafe_allow_html=True)
-    else:
-        st.markdown("""
-        <div class="uptrend-banner">
-            <b>🚀 THỊ TRƯỜNG THUẬN LỢI (VN-INDEX TRÊN MA20 & MA200):</b>
-            Dòng tiền ủng hộ xu hướng tăng. Bạn có thể tự tin sử dụng các bộ lọc <b>⚡ Lướt T+</b>, <b>🎯 Săn Điểm Nổ</b> và <b>📈 Cơ Sở VIP</b>.
-        </div>
-        """, unsafe_allow_html=True)
-
-# --- MODE SELECTION BUTTONS (5 MODES INCLUDING DOWNTREND BOUNCE) ---
-if "selected_mode" not in st.session_state:
-    st.session_state.selected_mode = "downtrend" if vni_is_downtrend else "t_plus"
-
-col_m1, col_m2, col_m3, col_m4, col_m5 = st.columns(5)
-with col_m1:
-    if st.button("⚡ Lướt T+", use_container_width=True):
-        st.session_state.selected_mode = "t_plus"
-with col_m2:
-    if st.button("🎯 Săn Điểm Nổ", use_container_width=True):
-        st.session_state.selected_mode = "breakout"
-with col_m3:
-    if st.button("📈 Cơ Sở VIP", use_container_width=True):
-        st.session_state.selected_mode = "vip"
-with col_m4:
-    if st.button("🔥 Phái Sinh", use_container_width=True):
-        st.session_state.selected_mode = "deriv"
-with col_m5:
-    if st.button("🛡️ Bắt Đáy Hồi T+", use_container_width=True):
-        st.session_state.selected_mode = "downtrend"
-
-mode_descriptions = {
-    "t_plus": "⚡ Chế độ Lướt T+: Lọc cổ phiếu vượt Kijun, RSI 45–68, thanh khoản tăng >1,1x trung bình 20 phiên.",
-    "breakout": "🎯 Chế độ Săn Điểm Nổ: Lọc cổ phiếu tích lũy nền chặt 20 phiên (biên độ <= 12,5%) chuẩn bị bứt phá.",
-    "vip": "📈 Chế độ Cơ Sở VIP: Lọc cổ phiếu xu hướng tăng bền vững trên mây Ichimoku, trên MA200 và MACD Ngày/Tuần đồng pha tăng.",
-    "deriv": "🔥 Chế độ Phái Sinh / Biến Động Mạnh: Lọc mã có biên độ dao động lớn (>= 1,5%) kèm dòng tiền đột biến.",
-    "downtrend": "🛡️ Chế độ Bắt Đáy Hồi T+ (Downtrend): Chuyên trị thị trường giảm — lọc mã chạm/thủng biên dưới Bollinger Ngày, RSI < 38 hoặc có Phân kỳ dương RSI kèm nến rút chân hồi phục."
-}
-st.info(mode_descriptions[st.session_state.selected_mode])
-
-# --- WATCHLIST INPUT & SCANNING ---
-col_wl, col_custom = st.columns([3, 1])
-with col_wl:
-    custom_tickers = st.text_input(
-        "Danh sách mã theo dõi (cách nhau bởi dấu phẩy):",
-        value=", ".join(DEFAULT_WATCHLIST[:25])
-    )
-with col_custom:
-    show_all = st.checkbox("Hiển thị toàn bộ danh sách (bỏ qua lọc)", value=False)
-
-tickers = [t.strip().upper() for t in custom_tickers.split(",") if t.strip()]
-
-results = []
-with st.spinner("Đang quét dữ liệu và tính toán chỉ báo đa khung thời gian..."):
-    for sym in tickers:
-        df_sym = fetch_vndirect_ohlcv(sym, days=800)
-        res = analyze_symbol(sym, df_sym)
-        if res:
-            results.append(res)
-
-# Filter according to active mode
-mode = st.session_state.selected_mode
-if show_all:
-    filtered = results
 else:
-    if mode == "t_plus":
-        filtered = [r for r in results if r["cond_t_plus"]]
-    elif mode == "breakout":
-        filtered = [r for r in results if r["cond_breakout"]]
-    elif mode == "vip":
-        filtered = [r for r in results if r["cond_vip"]]
-    elif mode == "deriv":
-        filtered = [r for r in results if r["cond_deriv"]]
-    else:
-        filtered = [r for r in results if r["cond_downtrend_bounce"]]
+    st.warning("Không có mã nào thỏa mãn bộ lọc hiện tại. Bạn có thể chuyển sang 'Tất cả mã trong danh sách' hoặc thêm mã mới.")
 
-if not filtered and results:
-    st.warning("Không có mã nào thỏa mãn tuyệt đối bộ lọc hiện tại. Hệ thống hiển thị top cổ phiếu gần điều kiện nhất để bạn tham khảo.")
-    if mode == "downtrend":
-        filtered = sorted(results, key=lambda x: x["rsi"])[:10]
-    else:
-        filtered = sorted(results, key=lambda x: x["prob_t_plus"], reverse=True)[:10]
+# ================= PHÂN TÍCH CHI TIẾT MÃ ĐƯỢC CHỌN (BIỂU ĐỒ + BẢNG 17 CHỈ SỐ) =================
+detail = evaluate_stock(selected_symbol, mode)
+if detail and not detail["df_d"].empty:
+    df_plot = detail["df_d"].tail(140).copy()
+    mtf = detail["mtf"]
+    last = df_plot.iloc[-1]
 
-# --- TABLE 1: SCREENER RESULTS TABLE ---
-st.markdown('<div class="section-title">1. Bảng Lọc Tín Hiệu & Trạng Thái Bollinger Đa Khung (D / W / M)</div>', unsafe_allow_html=True)
-
-if filtered:
-    table_rows = []
-    for r in filtered:
-        pk_text = "PK Dương ▲" if r["pk_duong"] else "Không"
-        t_plus_tag = f"TĂNG T+ ({fmt_vn(r['prob_t_plus'], 1)}%)" if r["prob_t_plus"] >= 50 else f"GIẢM T+ ({fmt_vn(r['prob_t_plus'], 1)}%)"
-        table_rows.append({
-            "Mã CP": r["symbol"],
-            "Giá Đóng": fmt_vn(r["close"]),
-            "% Thay Đổi": f"{'+' if r['pct_chg'] >= 0 else ''}{fmt_vn(r['pct_chg'])}%",
-            "Trạng Thái Bollinger (D/W/M)": r["bb_touch_summary"],
-            "RSI (14)": fmt_vn(r["rsi"], 1),
-            "Phân Kỳ RSI": pk_text,
-            "Trạng Thái Nền 20p": r["base_status"],
-            "Xác Suất T+5": t_plus_tag,
-            "Khuyến Nghị": r["signal_label"],
-            "Vùng Mua": r["buy_zone"],
-            "Chốt Lời": f"{fmt_vn(r['tp_price'])} (+{fmt_vn(r['tp_pct'], 1)}%)",
-            "Cắt Lỗ": f"{fmt_vn(r['sl_price'])} ({fmt_vn(r['sl_pct'], 1)}%)",
-        })
-    df_display = pd.DataFrame(table_rows)
-    st.dataframe(df_display, use_container_width=True, hide_index=True)
-
-    # --- SYMBOL DETAIL & CHART SECTION ---
-    st.markdown('<div class="section-title">2. Biểu Đồ Kỹ Thuật Ichimoku Mở Rộng (65 – 129 – 234) & Thống Kê Chi Tiết</div>', unsafe_allow_html=True)
-
-    avail_syms = [r["symbol"] for r in filtered]
-    selected_sym = st.selectbox("Chọn mã cổ phiếu để phân tích chuyên sâu:", avail_syms, index=0)
-    sel = next(r for r in filtered if r["symbol"] == selected_sym)
-    df_plot = sel["df"].iloc[-160:].copy()
-
-    col_chart, col_stats = st.columns([1.85, 1.15])
+    st.markdown(f"### 📈 Phân Tích Kỹ Thuật Chuyên Sâu: {selected_symbol}")
+    col_chart, col_stats = st.columns([7, 3])
 
     with col_chart:
         fig = make_subplots(
-            rows=3, cols=1, shared_xaxes=True,
+            rows=3, cols=1,
+            shared_xaxes=True,
             vertical_spacing=0.04,
-            row_heights=[0.62, 0.18, 0.20]
+            row_heights=[0.60, 0.20, 0.20]
         )
 
-        # Candlestick
+        # Nến giá
         fig.add_trace(go.Candlestick(
-            x=df_plot["Date"], open=df_plot["Open"], high=df_plot["High"],
-            low=df_plot["Low"], close=df_plot["Close"], name="Giá",
-            increasing_line_color="#16a34a", decreasing_line_color="#dc2626"
+            x=df_plot["time"],
+            open=df_plot["open"],
+            high=df_plot["high"],
+            low=df_plot["low"],
+            close=df_plot["close"],
+            name="Giá",
+            increasing_line_color="#16a34a",
+            decreasing_line_color="#dc2626"
         ), row=1, col=1)
 
-        # Bollinger Bands
-        fig.add_trace(go.Scatter(
-            x=df_plot["Date"], y=df_plot["BB_U"], name="BB Trên (20)",
-            line=dict(color="rgba(14, 165, 233, 0.55)", width=1, dash="dot")
-        ), row=1, col=1)
-        fig.add_trace(go.Scatter(
-            x=df_plot["Date"], y=df_plot["BB_L"], name="BB Dưới (20)",
-            line=dict(color="rgba(14, 165, 233, 0.55)", width=1, dash="dot"),
-            fill="tonexty", fillcolor="rgba(14, 165, 233, 0.06)"
-        ), row=1, col=1)
+        # Bollinger Bands Ngày
+        fig.add_trace(go.Scatter(x=df_plot["time"], y=df_plot["bb_u"], name="BB Trên (D)", line=dict(color="#38bdf8", width=1, dash="dot")), row=1, col=1)
+        fig.add_trace(go.Scatter(x=df_plot["time"], y=df_plot["bb_m"], name="BB Giữa / MA20", line=dict(color="#f59e0b", width=1.4)), row=1, col=1)
+        fig.add_trace(go.Scatter(x=df_plot["time"], y=df_plot["bb_l"], name="BB Dưới (D)", line=dict(color="#38bdf8", width=1, dash="dot")), row=1, col=1)
 
-        # Ichimoku Tenkan & Kijun
-        fig.add_trace(go.Scatter(
-            x=df_plot["Date"], y=df_plot["Tenkan"], name="Tenkan (9)",
-            line=dict(color="#0284c7", width=1.2)
-        ), row=1, col=1)
-        fig.add_trace(go.Scatter(
-            x=df_plot["Date"], y=df_plot["Kijun"], name="Kijun (26)",
-            line=dict(color="#ea580c", width=1.5)
-        ), row=1, col=1)
+        # Các đường Ichimoku Smart 65, 129, 234 (234 đậm nhất -> 129 -> 65)
+        fig.add_trace(go.Scatter(x=df_plot["time"], y=df_plot["ichi_65"], name="Ichi 65", line=dict(color="#10b981", width=1.6)), row=1, col=1)
+        fig.add_trace(go.Scatter(x=df_plot["time"], y=df_plot["ichi_129"], name="Ichi 129", line=dict(color="#7c3aed", width=2.2)), row=1, col=1)
+        fig.add_trace(go.Scatter(x=df_plot["time"], y=df_plot["ichi_234"], name="Ichi 234", line=dict(color="#1e3a8a", width=3.0)), row=1, col=1)
 
-        # Extended Lines 65, 129, 234 (234 darkest, then 129, then 65)
-        fig.add_trace(go.Scatter(
-            x=df_plot["Date"], y=df_plot["Line65"], name="Đường 65",
-            line=dict(color="#7c3aed", width=1.8)
-        ), row=1, col=1)
-        fig.add_trace(go.Scatter(
-            x=df_plot["Date"], y=df_plot["Line129"], name="Đường 129",
-            line=dict(color="#1d4ed8", width=2.2)
-        ), row=1, col=1)
-        fig.add_trace(go.Scatter(
-            x=df_plot["Date"], y=df_plot["Line234"], name="Đường 234 (Dài hạn)",
-            line=dict(color="#0f172a", width=2.7)
-        ), row=1, col=1)
+        # Vẽ vùng Chốt lời & Cắt lỗ Bắt Đáy Hồi T+ trên biểu đồ
+        if mode == "🛡️ Bắt Đáy Hồi T+":
+            fig.add_hline(y=detail["tp_target_price"], line_dash="dash", line_color="#16a34a", annotation_text=f"TP Hồi: {fmt_vn(detail['tp_target_price'])}", row=1, col=1)
+            fig.add_hline(y=detail["sl_price"], line_dash="dash", line_color="#dc2626", annotation_text=f"SL -3,5%: {fmt_vn(detail['sl_price'])}", row=1, col=1)
 
-        # Volume
-        vol_colors = ["#16a34a" if c >= o else "#dc2626" for c, o in zip(df_plot["Close"], df_plot["Open"])]
-        fig.add_trace(go.Bar(
-            x=df_plot["Date"], y=df_plot["Volume"], name="Khối lượng",
-            marker_color=vol_colors, opacity=0.75
-        ), row=2, col=1)
+        # Khối lượng
+        vol_colors = ["#16a34a" if c >= o else "#dc2626" for c, o in zip(df_plot["close"], df_plot["open"])]
+        fig.add_trace(go.Bar(x=df_plot["time"], y=df_plot["volume"], name="Khối lượng", marker_color=vol_colors), row=2, col=1)
+        fig.add_trace(go.Scatter(x=df_plot["time"], y=df_plot["vol_ma20"], name="Vol MA20", line=dict(color="#0284c7", width=1.5)), row=2, col=1)
 
-        # RSI
-        fig.add_trace(go.Scatter(
-            x=df_plot["Date"], y=df_plot["RSI"], name="RSI (14)",
-            line=dict(color="#9333ea", width=1.6)
-        ), row=3, col=1)
-        fig.add_hline(y=70, line_dash="dash", line_color="#dc2626", row=3, col=1)
-        fig.add_hline(y=38, line_dash="dash", line_color="#059669", row=3, col=1)
-        fig.add_hline(y=30, line_dash="dot", line_color="#0284c7", row=3, col=1)
+        # RSI (14) + Vùng quá bán 38
+        fig.add_trace(go.Scatter(x=df_plot["time"], y=df_plot["rsi"], name="RSI (14)", line=dict(color="#7c3aed", width=1.8)), row=3, col=1)
+        fig.add_hline(y=70, line_dash="dot", line_color="#dc2626", row=3, col=1)
+        fig.add_hline(y=38, line_dash="dash", line_color="#16a34a", annotation_text="Quá bán 38", row=3, col=1)
 
         fig.update_layout(
-            template="plotly_white",
-            paper_bgcolor="#ffffff",
+            height=680,
+            margin=dict(l=10, r=10, t=25, b=10),
             plot_bgcolor="#ffffff",
-            font=dict(color="#1e293b", size=11),
-            height=640,
-            margin=dict(l=10, r=10, t=35, b=10),
-            title=f"Biểu đồ kỹ thuật {sel['symbol']} — Giá đóng cửa: {fmt_vn(sel['close'])}",
+            paper_bgcolor="#ffffff",
+            font=dict(color="#1e293b", size=12),
             xaxis_rangeslider_visible=False,
             legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="left", x=0)
         )
@@ -711,46 +669,39 @@ if filtered:
         st.plotly_chart(fig, use_container_width=True)
 
     with col_stats:
-        pk_badge = '<span class="badge-green">PK Dương ▲</span>' if sel["pk_duong"] else '<span class="badge-blue">Không</span>'
-        t_badge = (
-            f'<span class="badge-green">TĂNG T+ ({fmt_vn(sel["prob_t_plus"], 1)}%)</span>'
-            if sel["prob_t_plus"] >= 50 else
-            f'<span class="badge-red">GIẢM T+ ({fmt_vn(sel["prob_t_plus"], 1)}%)</span>'
-        )
-        sig_badge = (
-            f'<span class="badge-amber">{sel["signal_label"]}</span>'
-            if "BẮT ĐÁY" in sel["signal_label"] else
-            f'<span class="badge-green">{sel["signal_label"]}</span>'
-        )
+        cross_65_129 = predict_crossover(detail["df_d"], "ichi_65", "ichi_129")
+        cross_129_234 = predict_crossover(detail["df_d"], "ichi_129", "ichi_234")
+        cross_65_234 = predict_crossover(detail["df_d"], "ichi_65", "ichi_234")
+        avg_vol_1p = detail["df_d"]["volume"].tail(20).mean()
 
-        stats_html = f"""
+        stats_rows = [
+            ("Giá hiện tại", f"{fmt_vn(last['close'])} ({fmt_vn(detail['chg_pct'])}%)"),
+            ("Tín hiệu chế độ", detail["signal_label"]),
+            ("Mục tiêu Chốt lời (TP)", f"{fmt_vn(detail['tp_target_price'])} (+{fmt_vn(detail['tp_target_pct'],1)}% / BB20: {fmt_vn(detail['bb_m_d'])})"),
+            ("Điểm Cắt lỗ (SL -3,5%)", f"{fmt_vn(detail['sl_price'])}"),
+            ("Ichi 65 / 129 / 234", f"{fmt_vn(last['ichi_65'])} / {fmt_vn(last['ichi_129'])} / {fmt_vn(last['ichi_234'])}"),
+            ("Dự báo cắt 65 vs 129", cross_65_129),
+            ("Dự báo cắt 129 vs 234", cross_129_234),
+            ("Dự báo cắt 65 vs 234", cross_65_234),
+            ("RSI (14) & Phân kỳ", f"{fmt_vn(last['rsi'], 1)} — {detail['pk_duong']}"),
+            ("Khối lượng phiên", f"{fmt_vn(last['volume'], 0)} ({fmt_vn(detail['vol_ratio'], 0)}% MA20)"),
+            ("KLGD TB 1 phiên (20p)", f"{fmt_vn(avg_vol_1p, 0)} CP"),
+            ("Tích lũy nền 20 phiên", detail["base_status"]),
+            ("BB Ngày (Dưới / Trên)", f"{fmt_vn(mtf['d_l'])} / {fmt_vn(mtf['d_u'])}"),
+            ("BB Tuần (Dưới / Trên)", f"{fmt_vn(mtf['w_l'])} / {fmt_vn(mtf['w_u'])}"),
+            ("BB Tháng (Dưới / Trên)", f"{fmt_vn(mtf['m_l'])} / {fmt_vn(mtf['m_u'])}"),
+            ("MACD Ngày / Tuần", f"D: {mtf['macd_d']} | W: {mtf['macd_w']}"),
+            ("MACD Tháng", mtf["macd_m"])
+        ]
+
+        st_html = "".join([f"<tr><td><b>{k}</b></td><td>{v}</td></tr>" for k, v in stats_rows])
+        st.markdown(f"""
         <table class="stat-table">
             <thead>
-                <tr>
-                    <th colspan="2">📋 Bảng Thống Kê & Dự Báo — {sel['symbol']}</th>
-                </tr>
+                <tr><th colspan="2">📊 Bảng Thống Kê Kỹ Thuật ({selected_symbol})</th></tr>
             </thead>
-            <tbody>
-                <tr><td><b>Tín hiệu hiện tại</b></td><td>{sig_badge}</td></tr>
-                <tr><td><b>Giá đóng cửa / Biến động</b></td><td><b>{fmt_vn(sel['close'])}</b> ({'+' if sel['pct_chg']>=0 else ''}{fmt_vn(sel['pct_chg'])}%)</td></tr>
-                <tr><td><b>Biên Bollinger (D / W / M)</b></td><td>{sel['bb_range_mtf']}</td></tr>
-                <tr><td><b>Chạm biên BB (D / W / M)</b></td><td>{sel['bb_touch_summary']}</td></tr>
-                <tr><td><b>Xu hướng MACD (D / W / M)</b></td><td>{sel['macd_mtf_str']}</td></tr>
-                <tr><td><b>RSI (14) / Phân kỳ</b></td><td>{fmt_vn(sel['rsi'], 1)} &nbsp;|&nbsp; {pk_badge}</td></tr>
-                <tr><td><b>KL phiên / TB 20 phiên</b></td><td>{fmt_vn(sel['volume'], 0)} / {fmt_vn(sel['vol_ma20'], 0)} ({fmt_vn(sel['vol_ratio'], 2)}x)</td></tr>
-                <tr><td><b>Tenkan (9) / Kijun (26)</b></td><td>{fmt_vn(sel['tenkan'])} / {fmt_vn(sel['kijun'])}</td></tr>
-                <tr><td><b>MA20 / MA200</b></td><td>{fmt_vn(sel['ma20'])} / {fmt_vn(sel['ma200'])}</td></tr>
-                <tr><td><b>Đường 65 / 129 / 234</b></td><td>{fmt_vn(sel['line65'])} / {fmt_vn(sel['line129'])} / {fmt_vn(sel['line234'])}</td></tr>
-                <tr><td><b>Dự báo giao cắt 65 & 129</b></td><td>{sel['cross_65_129']}</td></tr>
-                <tr><td><b>Dự báo giao cắt 129 & 234</b></td><td>{sel['cross_129_234']}</td></tr>
-                <tr><td><b>Dự báo giao cắt 65 & 234</b></td><td>{sel['cross_65_234']}</td></tr>
-                <tr><td><b>Trạng thái tích lũy nền</b></td><td>{sel['base_status']}</td></tr>
-                <tr><td><b>Xác suất T+5 lịch sử</b></td><td>{t_badge}</td></tr>
-                <tr><td><b>Vùng mua tối ưu</b></td><td><b>{sel['buy_zone']}</b></td></tr>
-                <tr><td><b>Mục tiêu Chốt lời / Cắt lỗ</b></td><td><span class="badge-green">{fmt_vn(sel['tp_price'])} (+{fmt_vn(sel['tp_pct'], 1)}%)</span> &nbsp;/&nbsp; <span class="badge-red">{fmt_vn(sel['sl_price'])} ({fmt_vn(sel['sl_pct'], 1)}%)</span></td></tr>
-            </tbody>
+            <tbody>{st_html}</tbody>
         </table>
-        """
-        st.markdown(stats_html, unsafe_allow_html=True)
+        """, unsafe_allow_html=True)
 else:
-    st.error("Không tải được dữ liệu cổ phiếu. Vui lòng kiểm tra kết nối mạng hoặc danh sách mã.")
+    st.error(f"Không tìm thấy dữ liệu cho mã {selected_symbol}. Vui lòng kiểm tra lại mã chứng khoán.")
