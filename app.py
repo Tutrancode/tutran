@@ -9,18 +9,19 @@ from concurrent.futures import ThreadPoolExecutor
 st.set_page_config(page_title="Robot Tín Hiệu - Bộ Lọc Cổ Phiếu", layout="wide")
 
 st.markdown("""<meta name="google" content="notranslate"><style>
-.stApp{background:#F8FAFC;color:#0F172A;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+.stApp{background:#F8FAFC;color:#1E3A8A;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
 .block-container{padding-top:1.2rem;padding-bottom:2rem;max-width:1540px}
-div[data-testid="stHorizontalBlock"] .stButton>button{border-radius:20px;font-weight:600;font-size:.86rem;border:1px solid #CBD5E1;background:#FFFFFF;color:#334155;box-shadow:0 1px 2px rgba(0,0,0,.04)}
-div[data-testid="stHorizontalBlock"] .stButton>button[kind="primary"]{background:linear-gradient(135deg,#0F172A,#1E293B);color:#FFF;border-color:#0F172A}
-.up-btn button{background:linear-gradient(135deg,#F59E0B,#D97706)!important;color:#FFF!important;border:none!important;border-radius:8px!important;font-weight:700!important}
-.tbl-wrap{overflow-x:auto;background:#FFFFFF;border-radius:12px;border:1px solid #E2E8F0;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+div[data-testid="stHorizontalBlock"] .stButton>button{border-radius:20px;font-weight:700;font-size:.86rem;border:1px solid #93C5FD;background:#EFF6FF;color:#1D4ED8;box-shadow:0 1px 3px rgba(37,99,235,.12);transition:all .2s}
+div[data-testid="stHorizontalBlock"] .stButton>button:hover{background:#DBEAFE;border-color:#3B82F6;color:#1E40AF}
+div[data-testid="stHorizontalBlock"] .stButton>button[kind="primary"]{background:linear-gradient(135deg,#0284C7,#2563EB);color:#FFF;border:none;box-shadow:0 3px 8px rgba(37,99,235,.32)}
+.up-btn button{background:linear-gradient(135deg,#F59E0B,#EA580C)!important;color:#FFF!important;border:none!important;border-radius:8px!important;font-weight:700!important;box-shadow:0 2px 6px rgba(234,88,12,.25)!important}
+.tbl-wrap{overflow-x:auto;background:#FFFFFF;border-radius:12px;border:1px solid #BAE6FD;box-shadow:0 2px 6px rgba(2,132,199,.06)}
 .tbl{width:100%;border-collapse:collapse;font-size:.83rem}
-.tbl th{background:#F1F5F9;color:#475569;padding:11px 8px;border-bottom:1px solid #CBD5E1;text-align:right;white-space:nowrap;font-weight:700}
-.tbl td{padding:10px 8px;border-bottom:1px solid #F1F5F9;text-align:right;white-space:nowrap}
-.tbl th:first-child,.tbl td:first-child{text-align:left;padding-left:14px;font-weight:700;color:#0F172A}
+.tbl th{background:linear-gradient(135deg,#0284C7,#2563EB);color:#FFFFFF;padding:11px 8px;border-bottom:2px solid #1D4ED8;text-align:right;white-space:nowrap;font-weight:700}
+.tbl td{padding:10px 8px;border-bottom:1px solid #E0F2FE;text-align:right;white-space:nowrap;color:#1E293B}
+.tbl th:first-child,.tbl td:first-child{text-align:left;padding-left:14px;font-weight:700;color:#1D4ED8}
 .tbl th:nth-child(4),.tbl td:nth-child(4),.tbl th:nth-child(5),.tbl td:nth-child(5){text-align:left}
-.tbl tr:hover{background:#F8FAFC}
+.tbl tr:hover{background:#F0F9FF}
 .b-buy{background:#10B981;color:#FFF;padding:3px 8px;border-radius:5px;font-size:.72rem;font-weight:700;display:inline-block}
 .b-sell{background:#EF4444;color:#FFF;padding:3px 8px;border-radius:5px;font-size:.72rem;font-weight:700;display:inline-block}
 .b-hunt{background:#6366F1;color:#FFF;padding:3px 8px;border-radius:5px;font-size:.72rem;font-weight:700;display:inline-block}
@@ -28,28 +29,28 @@ div[data-testid="stHorizontalBlock"] .stButton>button[kind="primary"]{background
 .act-new{background:#DCFCE7;color:#15803D;padding:3px 8px;border-radius:6px;font-weight:700;font-size:.73rem;display:inline-block}
 .act-hold{background:#E0F2FE;color:#0369A1;padding:3px 8px;border-radius:6px;font-weight:700;font-size:.73rem;display:inline-block}
 .act-exit{background:#FEE2E2;color:#B91C1C;padding:3px 8px;border-radius:6px;font-weight:700;font-size:.73rem;display:inline-block}
-.act-wait{background:#F1F5F9;color:#64748B;padding:3px 8px;border-radius:6px;font-weight:600;font-size:.73rem;display:inline-block}
+.act-wait{background:#E0E7FF;color:#4338CA;padding:3px 8px;border-radius:6px;font-weight:600;font-size:.73rem;display:inline-block}
 .retest-cell{background:#F0FDF4;color:#166534;font-weight:700}
 .sl-cell{background:#FEF2F2;color:#B91C1C;font-weight:700}
 .tp-cell{background:#EFF6FF;color:#1D4ED8;font-weight:700}
 .g{color:#059669;font-weight:700}
 .r{color:#DC2626;font-weight:700}
 .warn{color:#D97706;font-weight:700}
-.kpi{border:1px solid #E2E8F0;border-radius:12px;padding:13px 16px;background:#FFF;box-shadow:0 1px 2px rgba(0,0,0,.03)}
-.kpi-t{color:#64748B;font-size:.78rem;margin-bottom:3px;font-weight:600}
-.kpi-v{font-size:1.3rem;font-weight:800;color:#0F172A}
-.kpi-s{font-size:.75rem;color:#64748B;margin-top:2px}
+.kpi{border:1px solid #BAE6FD;border-radius:12px;padding:13px 16px;background:#FFF;box-shadow:0 2px 4px rgba(2,132,199,.05)}
+.kpi-t{color:#0284C7;font-size:.78rem;margin-bottom:3px;font-weight:700}
+.kpi-v{font-size:1.3rem;font-weight:800;color:#1E3A8A}
+.kpi-s{font-size:.75rem;color:#475569;margin-top:2px}
 .sbox{background:linear-gradient(135deg,#059669,#10B981);color:#FFF;border-radius:12px;padding:12px 15px;margin-bottom:10px;box-shadow:0 2px 6px rgba(16,185,129,.25)}
 .sbox-r{background:linear-gradient(135deg,#DC2626,#EF4444);color:#FFF;border-radius:12px;padding:12px 15px;margin-bottom:10px;box-shadow:0 2px 6px rgba(239,68,68,.25)}
 .stat-tbl{width:100%;border-collapse:separate;border-spacing:0 3px;font-size:.8rem}
-.stat-tbl td.lbl{background:#64748B;color:#FFF;padding:6px 10px;font-weight:600;border-radius:5px 0 0 5px;width:38%;white-space:nowrap}
+.stat-tbl td.lbl{background:#0284C7;color:#FFF;padding:6px 10px;font-weight:600;border-radius:5px 0 0 5px;width:38%;white-space:nowrap}
 .stat-tbl td.val{color:#FFF;padding:6px 10px;font-weight:700;text-align:center;border-radius:0 5px 5px 0}
-.bg-purp{background:#6D28D9}
+.bg-purp{background:#7C3AED}
 .bg-teal{background:#0D9488}
 .bg-red{background:#DC2626}
 .bg-grn{background:#16A34A}
 .bg-org{background:#EA580C}
-.bg-slate{background:#334155}
+.bg-slate{background:#0369A1}
 .bg-blue{background:#2563EB}
 </style>""", unsafe_allow_html=True)
 
@@ -62,6 +63,17 @@ TICKERS = [
     'DGC','DCM','DPM','CSV','KSB','HHV','VCG','LCG','FCN','CTD',
     'CTR','GEX','PC1','REE','POW','NT2','DBC','HAG','ANV','VHC','HAH','GMD','VOS','VSC','PCB','CTP'
 ]
+
+def fmt_bb_val(val):
+    if pd.isna(val):
+        return "?"
+    return f"{val:.2f}".rstrip("0").rstrip(".")
+
+def format_bb_3tf(row):
+    d_str = f"D-{fmt_bb_val(row['bb_l_d'])}/{fmt_bb_val(row['bb_u_d'])}"
+    w_str = f"W-{fmt_bb_val(row['bb_l_w'])}/{fmt_bb_val(row['bb_u_w'])}"
+    m_str = f"M-{fmt_bb_val(row['bb_l_m'])}/{fmt_bb_val(row['bb_u_m'])}"
+    return f"{d_str}; {w_str}; {m_str}"
 
 def calc_rsi(c, n=14):
     d = c.diff()
@@ -335,8 +347,8 @@ if "rb" not in st.session_state:
 vn_tz = timezone(timedelta(hours=7))
 now_vn = datetime.now(vn_tz).strftime("%H:%M")
 
-st.markdown("""### Bộ lọc cổ phiếu • IchiSmart Pro & Bollinger MTF
-<div style='color:#64748B;font-size:.88rem;margin-bottom:12px'>Tích hợp <b>Giá Cắt lỗ (SL)</b>, <b>Vùng Chốt lời (TP)</b>, <b>Bollinger 3 khung</b> và <b>Bảng Thống Kê Chuyên Sâu</b>.</div>""", unsafe_allow_html=True)
+st.markdown("""<h3 style='color:#0284C7;margin-bottom:4px;font-weight:800'>🚀 Bộ lọc cổ phiếu • IchiSmart Pro & Bollinger MTF</h3>
+<div style='color:#2563EB;font-size:.88rem;margin-bottom:12px'>Tích hợp <b>Giá Cắt lỗ (SL)</b>, <b>Vùng Chốt lời (TP)</b>, <b>Bollinger 3 khung (D/W/M)</b> và <b>Bảng Thống Kê Chuyên Sâu</b>.</div>""", unsafe_allow_html=True)
 
 c1, c2, c3, c4, _ = st.columns([1.4, 1.7, 1.5, 1.6, 3.8])
 buttons = [
@@ -355,7 +367,7 @@ sig_op = f1.selectbox("Tín hiệu", ["Tín hiệu MUA mới", "Tất cả tín 
 bars_max = f2.number_input("Phiên", 0, 20, 3, label_visibility="collapsed")
 liq_ok = f3.checkbox("Đủ thanh khoản", True)
 q_tk = f4.text_input("Tìm", placeholder="Tìm mã (VD: PVS, POS, PCB)...", label_visibility="collapsed").strip().upper()
-f5.markdown(f"<div style='padding-top:8px;color:#64748B;font-size:.82rem;text-align:right'>Dữ liệu lúc <b>{now_vn}</b></div>", unsafe_allow_html=True)
+f5.markdown(f"<div style='padding-top:8px;color:#0284C7;font-size:.82rem;text-align:right'>Dữ liệu lúc <b>{now_vn}</b></div>", unsafe_allow_html=True)
 with f6:
     st.markdown('<div class="up-btn">', unsafe_allow_html=True)
     if st.button("↻ Cập nhật"):
@@ -423,20 +435,13 @@ for tk, df in data_map.items():
     tp_lo, tp_hi, tp_peak = find_supply_zone(df, price)
     tp_pct_now = ((tp_peak - price) / price) * 100
 
-    bb_tags = []
-    if pd.notna(cur["bb_u_d"]) and cur["h"] >= cur["bb_u_d"] * 0.992:
-        bb_tags.append("Chạm BB Trên Ngày")
-    elif pd.notna(cur["bb_l_d"]) and cur["l"] <= cur["bb_l_d"] * 1.008:
-        bb_tags.append("Chạm BB Dưới Ngày")
-    if pd.notna(cur["bb_u_w"]) and cur["h"] >= cur["bb_u_w"] * 0.992:
-        bb_tags.append("Chạm BB Trên Tuần")
-    elif pd.notna(cur["bb_l_w"]) and cur["l"] <= cur["bb_l_w"] * 1.008:
-        bb_tags.append("Chạm BB Dưới Tuần")
-    if pd.notna(cur["bb_u_m"]) and cur["h"] >= cur["bb_u_m"] * 0.992:
-        bb_tags.append("Chạm BB Trên Tháng")
-    elif pd.notna(cur["bb_l_m"]) and cur["l"] <= cur["bb_l_m"] * 1.008:
-        bb_tags.append("Chạm BB Dưới Tháng")
-    bb_summary = " | ".join(bb_tags) if bb_tags else "Trong dải BB"
+    bb_summary = format_bb_3tf(cur)
+
+    bb_cls = ""
+    if (pd.notna(cur["bb_u_d"]) and cur["h"] >= cur["bb_u_d"] * 0.992) or        (pd.notna(cur["bb_u_w"]) and cur["h"] >= cur["bb_u_w"] * 0.992) or        (pd.notna(cur["bb_u_m"]) and cur["h"] >= cur["bb_u_m"] * 0.992):
+        bb_cls = "r"
+    elif (pd.notna(cur["bb_l_d"]) and cur["l"] <= cur["bb_l_d"] * 1.008) or          (pd.notna(cur["bb_l_w"]) and cur["l"] <= cur["bb_l_w"] * 1.008) or          (pd.notna(cur["bb_l_m"]) and cur["l"] <= cur["bb_l_m"] * 1.008):
+        bb_cls = "g"
 
     if stype == "MUA":
         if bs == 0:
@@ -465,7 +470,7 @@ for tk, df in data_map.items():
         "sl_p": sl_price, "sl_pct": sl_pct_now,
         "tp_zone": f"{tp_lo:.2f} - {tp_hi:.2f}".replace(".", ","),
         "tp_peak": tp_peak, "tp_pct": tp_pct_now,
-        "bb_sum": bb_summary,
+        "bb_sum": bb_summary, "bb_cls": bb_cls,
         "g": cur["gtgd"], "g20": cur["gtgd20"], "h52": cur["h52"],
         "m100": (price - cur["ma100"]) / cur["ma100"] * 100 if pd.notna(cur["ma100"]) else 0.0,
         "m200": (price - cur["ma200"]) / cur["ma200"] * 100 if pd.notna(cur["ma200"]) else 0.0,
@@ -476,7 +481,7 @@ rows.sort(key=lambda x: (x["bs"], -x["g"]))
 vn = lambda x, d=2, s="": f"{s}{x:,.{d}f}".replace(".", ",") if pd.notna(x) else "N/A"
 
 if rows:
-    html = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Mã</th><th>Giá</th><th>% Tăng</th><th>Trạng thái</th><th>Hành động</th><th>Cách (p) ▲</th><th>Giá tín hiệu</th><th>Vùng mua Re-test</th><th>Giá Bán Cắt Lỗ</th><th>Chốt Lời (Đỉnh bán)</th><th>Tín hiệu Bollinger (D/W/M)</th><th>Lãi/Lỗ %</th><th>GTGD (tỷ)</th><th>% MA200</th><th>Tỉ lệ thắng</th></tr></thead><tbody>'
+    html = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Mã</th><th>Giá</th><th>% Tăng</th><th>Trạng thái</th><th>Hành động</th><th>Cách (p) ▲</th><th>Giá tín hiệu</th><th>Vùng mua Re-test</th><th>Giá Bán Cắt Lỗ</th><th>Chốt Lời (Đỉnh bán)</th><th>Bollinger (Dưới/Trên: D/W/M)</th><th>Lãi/Lỗ %</th><th>GTGD (tỷ)</th><th>% MA200</th><th>Tỉ lệ thắng</th></tr></thead><tbody>'
     for r in rows:
         dc = "g" if r["d"] > 0 else ("r" if r["d"] < 0 else "")
         pc = "g" if r["pnl"] > 0 else ("r" if r["pnl"] < 0 else "")
@@ -493,7 +498,6 @@ if rows:
         retest_html = r["retest"] if r["type"] == "MUA" else "—"
         sl_html = f"{vn(r['sl_p'], 2)} ({vn(r['sl_pct'], 1)}%)"
         tp_html = f"{r['tp_zone']} (+{vn(r['tp_pct'], 1)}%)"
-        bb_cls = "r" if "Trên" in r["bb_sum"] else ("g" if "Dưới" in r["bb_sum"] else "")
         bs_txt = str(r["bs"]) if r["bs"] < 999 else "—"
 
         html += (
@@ -508,7 +512,7 @@ if rows:
             f"<td class='retest-cell'>{retest_html}</td>"
             f"<td class='sl-cell'>{sl_html}</td>"
             f"<td class='tp-cell'>{tp_html}</td>"
-            f"<td class='{bb_cls}'>{r['bb_sum']}</td>"
+            f"<td class='{r['bb_cls']}'>{r['bb_sum']}</td>"
             f"<td class='{pc}'>{vn(r['pnl'], 2, '+' if r['pnl'] >= 0 else '')}%</td>"
             f"<td>{vn(r['g'], 2)}</td>"
             f"<td class='{'g' if r['m200'] > 0 else 'r'}'>{vn(r['m200'], 2, '+' if r['m200'] > 0 else '')}%</td>"
@@ -645,10 +649,7 @@ if rows:
         sw_wm = f"W: {sw_w} | M: {sw_m}"
 
         # 10. Bollinger 3 khung
-        bb_d_st = "Trên" if lr["h"] >= lr["bb_u_d"] * 0.992 else ("Dưới" if lr["l"] <= lr["bb_l_d"] * 1.008 else "Giữa")
-        bb_w_st = "Trên" if pd.notna(lr["bb_u_w"]) and lr["h"] >= lr["bb_u_w"] * 0.992 else ("Dưới" if pd.notna(lr["bb_l_w"]) and lr["l"] <= lr["bb_l_w"] * 1.008 else "Giữa")
-        bb_m_st = "Trên" if pd.notna(lr["bb_u_m"]) and lr["h"] >= lr["bb_u_m"] * 0.992 else ("Dưới" if pd.notna(lr["bb_l_m"]) and lr["l"] <= lr["bb_l_m"] * 1.008 else "Giữa")
-        bb_row_txt = f"D: {bb_d_st} | W: {bb_w_st} | M: {bb_m_st}"
+        bb_row_txt = format_bb_3tf(lr)
 
         st.markdown(f"""
         <table class="stat-tbl">
