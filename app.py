@@ -10,7 +10,7 @@ st.set_page_config(page_title="Robot Tín Hiệu - Bộ Lọc Cổ Phiếu", lay
 
 st.markdown("""<meta name="google" content="notranslate"><style>
 .stApp{background:#F8FAFC;color:#0F172A;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
-.block-container{padding-top:1.2rem;padding-bottom:2rem;max-width:1520px}
+.block-container{padding-top:1.2rem;padding-bottom:2rem;max-width:1540px}
 div[data-testid="stHorizontalBlock"] .stButton>button{border-radius:20px;font-weight:600;font-size:.86rem;border:1px solid #CBD5E1;background:#FFFFFF;color:#334155;box-shadow:0 1px 2px rgba(0,0,0,.04)}
 div[data-testid="stHorizontalBlock"] .stButton>button[kind="primary"]{background:linear-gradient(135deg,#0F172A,#1E293B);color:#FFF;border-color:#0F172A}
 .up-btn button{background:linear-gradient(135deg,#F59E0B,#D97706)!important;color:#FFF!important;border:none!important;border-radius:8px!important;font-weight:700!important}
@@ -39,9 +39,18 @@ div[data-testid="stHorizontalBlock"] .stButton>button[kind="primary"]{background
 .kpi-t{color:#64748B;font-size:.78rem;margin-bottom:3px;font-weight:600}
 .kpi-v{font-size:1.3rem;font-weight:800;color:#0F172A}
 .kpi-s{font-size:.75rem;color:#64748B;margin-top:2px}
-.sbox{background:linear-gradient(135deg,#059669,#10B981);color:#FFF;border-radius:12px;padding:14px 16px;margin-bottom:10px;box-shadow:0 2px 6px rgba(16,185,129,.25)}
-.sbox-r{background:linear-gradient(135deg,#DC2626,#EF4444);color:#FFF;border-radius:12px;padding:14px 16px;margin-bottom:10px;box-shadow:0 2px 6px rgba(239,68,68,.25)}
-.info-card{background:#FFF;border:1px solid #E2E8F0;border-radius:12px;padding:13px;font-size:.82rem;line-height:1.7;box-shadow:0 1px 2px rgba(0,0,0,.03);margin-bottom:10px}
+.sbox{background:linear-gradient(135deg,#059669,#10B981);color:#FFF;border-radius:12px;padding:12px 15px;margin-bottom:10px;box-shadow:0 2px 6px rgba(16,185,129,.25)}
+.sbox-r{background:linear-gradient(135deg,#DC2626,#EF4444);color:#FFF;border-radius:12px;padding:12px 15px;margin-bottom:10px;box-shadow:0 2px 6px rgba(239,68,68,.25)}
+.stat-tbl{width:100%;border-collapse:separate;border-spacing:0 3px;font-size:.8rem}
+.stat-tbl td.lbl{background:#64748B;color:#FFF;padding:6px 10px;font-weight:600;border-radius:5px 0 0 5px;width:38%;white-space:nowrap}
+.stat-tbl td.val{color:#FFF;padding:6px 10px;font-weight:700;text-align:center;border-radius:0 5px 5px 0}
+.bg-purp{background:#6D28D9}
+.bg-teal{background:#0D9488}
+.bg-red{background:#DC2626}
+.bg-grn{background:#16A34A}
+.bg-org{background:#EA580C}
+.bg-slate{background:#334155}
+.bg-blue{background:#2563EB}
 </style>""", unsafe_allow_html=True)
 
 TICKERS = [
@@ -54,11 +63,48 @@ TICKERS = [
     'CTR','GEX','PC1','REE','POW','NT2','DBC','HAG','ANV','VHC','HAH','GMD','VOS','VSC','PCB','CTP'
 ]
 
-def calc_rsi(c, n):
+def calc_rsi(c, n=14):
     d = c.diff()
     up = d.where(d > 0, 0.0).ewm(alpha=1/n, adjust=False).mean()
     dn = (-d.where(d < 0, 0.0)).ewm(alpha=1/n, adjust=False).mean()
     return 100 - (100 / (1 + up / dn.replace(0, np.nan)))
+
+def detect_rsi_div(c, rsi, lookback=14):
+    if len(c) < lookback + 5:
+        return "Không PK", "bg-blue"
+    c_sub = c.tail(lookback).values
+    r_sub = rsi.tail(lookback).values
+    mid = lookback // 2
+    p1_min, p2_min = np.min(c_sub[:mid]), np.min(c_sub[mid:])
+    r1_min, r2_min = np.min(r_sub[:mid]), np.min(r_sub[mid:])
+    p1_max, p2_max = np.max(c_sub[:mid]), np.max(c_sub[mid:])
+    r1_max, r2_max = np.max(r_sub[:mid]), np.max(r_sub[mid:])
+    if p2_min < p1_min * 0.995 and r2_min > r1_min + 1.5:
+        return "PK Dương ▲", "bg-teal"
+    if p2_max > p1_max * 1.005 and r2_max < r1_max - 1.5:
+        return "PK Âm ▼", "bg-red"
+    return "Không PK", "bg-blue"
+
+def analyze_swings(h_s, l_s, order=3):
+    hi, lo = h_s.values, l_s.values
+    n = len(hi)
+    if n < order * 4:
+        return "Đáy~ | Đỉnh~"
+    peaks, troughs = [], []
+    for i in range(order, n - order):
+        if hi[i] == np.max(hi[i - order:i + order + 1]):
+            peaks.append(hi[i])
+        if lo[i] == np.min(lo[i - order:i + order + 1]):
+            troughs.append(lo[i])
+    if len(troughs) >= 2:
+        t_st = "Đáy↑" if troughs[-1] > troughs[-2] * 1.005 else ("Đáy↓" if troughs[-1] < troughs[-2] * 0.995 else "Đáy~")
+    else:
+        t_st = "Đáy~"
+    if len(peaks) >= 2:
+        p_st = "Đỉnh↑" if peaks[-1] > peaks[-2] * 1.005 else ("Đỉnh↓" if peaks[-1] < peaks[-2] * 0.995 else "Đỉnh~")
+    else:
+        p_st = "Đỉnh~"
+    return f"{t_st} | {p_st}"
 
 def calc_bb_mtf(df):
     c = df["c"]
@@ -92,11 +138,11 @@ def calc_bb_mtf(df):
     return df_merged
 
 def find_supply_zone(df, price):
-    h, l, o, c = df["h"].values, df["l"].values, df["o"].values, df["c"].values
+    h, o, c = df["h"].values, df["o"].values, df["c"].values
     n = len(df)
     peaks = []
     for i in range(max(5, n - 120), n - 1):
-        if i >= 2 and i <= n - 3:
+        if 2 <= i <= n - 3:
             if h[i] >= h[i-1] and h[i] >= h[i-2] and h[i] >= h[i+1] and h[i] >= h[i+2]:
                 if h[i] > price * 1.008:
                     peaks.append(h[i])
@@ -107,19 +153,15 @@ def find_supply_zone(df, price):
 
     if peaks:
         tp_near = min(peaks)
-        tp_lo = round(tp_near * 0.99, 2)
-        tp_hi = round(tp_near, 2)
-        return tp_lo, tp_hi, tp_near
-    else:
-        tp_near = round(price * 1.10, 2)
-        return round(price * 1.08, 2), tp_near, tp_near
+        return round(tp_near * 0.99, 2), round(tp_near, 2), tp_near
+    tp_near = round(price * 1.10, 2)
+    return round(price * 1.08, 2), tp_near, tp_near
 
 def fetch_one(tk):
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
     to_t = int(datetime.now().timestamp())
     fr_t = int((datetime.now() - timedelta(days=600)).timestamp())
 
-    # Nguồn 1: VNDirect dchart (ổn định nhất cho tất cả sàn HOSE, HNX, UPCoM như PCB, CTP)
     try:
         url_vnd = f"https://dchart-api.vndirect.com.vn/dchart/history?resolution=D&symbol={tk}&from={fr_t}&to={to_t}"
         r2 = requests.get(url_vnd, headers=headers, timeout=6).json()
@@ -136,7 +178,6 @@ def fetch_one(tk):
     except Exception:
         pass
 
-    # Nguồn 2: TCBS dự phòng
     try:
         url_tcbs = f"https://apipubaws.tcbs.com.vn/stock-insight/v1/stock/bars-long-term?ticker={tk}&type=stock&resolution=D&from={fr_t}&to={to_t}"
         r = requests.get(url_tcbs, headers=headers, timeout=6)
@@ -154,7 +195,6 @@ def fetch_one(tk):
     except Exception:
         pass
 
-    # Nguồn 3: SSI iBoard dự phòng
     try:
         from_str = (datetime.now() - timedelta(days=600)).strftime("%d/%m/%Y")
         to_str = datetime.now().strftime("%d/%m/%Y")
@@ -174,6 +214,40 @@ def fetch_one(tk):
         pass
 
     return tk, None
+
+@st.cache_data(ttl=900, show_spinner=False)
+def fetch_vni_and_1h(tk):
+    headers = {"User-Agent": "Mozilla/5.0"}
+    to_t = int(datetime.now().timestamp())
+    vni_txt, vni_cls = "N/A", "bg-slate"
+    try:
+        fr_vni = int((datetime.now() - timedelta(days=60)).timestamp())
+        rv = requests.get(f"https://dchart-api.vndirect.com.vn/dchart/history?resolution=D&symbol=VNINDEX&from={fr_vni}&to={to_t}", headers=headers, timeout=5).json()
+        if rv.get("s") == "ok" and len(rv.get("v", [])) >= 5:
+            vols = np.array(rv["v"], float)
+            closes = np.array(rv["c"], float)
+            val_cur = (vols[-1] * closes[-1] * 22) / 1e9
+            val_ma20 = np.mean(vols[-20:] * closes[-20:] * 22) / 1e9
+            pct_vni = int(round((val_cur / val_ma20) * 100)) if val_ma20 > 0 else 100
+            vni_txt = f"{val_cur:,.1f} Nghìn Tỷ ({pct_vni}%)"
+            vni_cls = "bg-teal" if pct_vni >= 100 else "bg-slate"
+    except Exception:
+        pass
+
+    rsi_1h_txt, rsi_1h_cls = "N/A", "bg-blue"
+    try:
+        fr_1h = int((datetime.now() - timedelta(days=45)).timestamp())
+        rh = requests.get(f"https://dchart-api.vndirect.com.vn/dchart/history?resolution=60&symbol={tk}&from={fr_1h}&to={to_t}", headers=headers, timeout=5).json()
+        if rh.get("s") == "ok" and len(rh.get("c", [])) >= 20:
+            c1h = pd.Series(np.array(rh["c"], float))
+            r1h = calc_rsi(c1h, 14)
+            pk1h, cls1h = detect_rsi_div(c1h, r1h, lookback=16)
+            rsi_1h_txt = f"{r1h.iloc[-1]:.1f} | {pk1h}"
+            rsi_1h_cls = cls1h
+    except Exception:
+        pass
+
+    return vni_txt, vni_cls, rsi_1h_txt, rsi_1h_cls
 
 def compute_indicators(df):
     df = calc_bb_mtf(df)
@@ -197,6 +271,7 @@ def compute_indicators(df):
     df["hot"] = np.clip((df["rsi"] - 40) * 2.0, 0, 100)
     df["ret"] = np.maximum(100 - df["hot"], 0)
     v_ma = v.rolling(20, min_periods=5).mean()
+    df["vol_pct"] = (v / v_ma.replace(0, np.nan)) * 100
 
     ab3 = (c > df["l1"]) & (c > df["l2"]) & (c > df["l3"])
     ab_c = c > df["cloud"]
@@ -261,7 +336,7 @@ vn_tz = timezone(timedelta(hours=7))
 now_vn = datetime.now(vn_tz).strftime("%H:%M")
 
 st.markdown("""### Bộ lọc cổ phiếu • IchiSmart Pro & Bollinger MTF
-<div style='color:#64748B;font-size:.88rem;margin-bottom:12px'>Tích hợp <b>Giá Cắt lỗ (SL)</b>, <b>Vùng Chốt lời đỉnh bị bán (TP)</b> và <b>Bollinger Ngày / Tuần / Tháng</b>.</div>""", unsafe_allow_html=True)
+<div style='color:#64748B;font-size:.88rem;margin-bottom:12px'>Tích hợp <b>Giá Cắt lỗ (SL)</b>, <b>Vùng Chốt lời (TP)</b>, <b>Bollinger 3 khung</b> và <b>Bảng Thống Kê Chuyên Sâu</b>.</div>""", unsafe_allow_html=True)
 
 c1, c2, c3, c4, _ = st.columns([1.4, 1.7, 1.5, 1.6, 3.8])
 buttons = [
@@ -279,7 +354,7 @@ f1, f2, f3, f4, f5, f6 = st.columns([2, 1, 1.5, 1.8, 1.5, 1.2])
 sig_op = f1.selectbox("Tín hiệu", ["Tín hiệu MUA mới", "Tất cả tín hiệu", "Tín hiệu BÁN"], label_visibility="collapsed")
 bars_max = f2.number_input("Phiên", 0, 20, 3, label_visibility="collapsed")
 liq_ok = f3.checkbox("Đủ thanh khoản", True)
-q_tk = f4.text_input("Tìm", placeholder="Tìm mã (VD: PCB, CTP)...", label_visibility="collapsed").strip().upper()
+q_tk = f4.text_input("Tìm", placeholder="Tìm mã (VD: PVS, POS, PCB)...", label_visibility="collapsed").strip().upper()
 f5.markdown(f"<div style='padding-top:8px;color:#64748B;font-size:.82rem;text-align:right'>Dữ liệu lúc <b>{now_vn}</b></div>", unsafe_allow_html=True)
 with f6:
     st.markdown('<div class="up-btn">', unsafe_allow_html=True)
@@ -300,16 +375,6 @@ scan_tuple = tuple([q_tk] if q_tk else TICKERS)
 with st.spinner("Đang quét dữ liệu IchiSmart & Bollinger 3 khung..."):
     data_map = scan_all_parallel(scan_tuple)
 
-def bb_touch_status(hi, lo, cl, u, l, label):
-    if pd.isna(u) or pd.isna(l):
-        return f"{label}: N/A"
-    if hi >= u * 0.992:
-        return f"🔴 Chạm BB trên {label} ({u:.2f})".replace(".", ",")
-    elif lo <= l * 1.008:
-        return f"🟢 Chạm BB dưới {label} ({l:.2f})".replace(".", ",")
-    else:
-        return f"⚪ Trong dải {label} ({l:.2f} - {u:.2f})".replace(".", ",")
-
 rows = []
 for tk, df in data_map.items():
     sigs = df[df[f"sig_{mk}"] != ""]
@@ -317,7 +382,6 @@ for tk, df in data_map.items():
     cur = df.iloc[last]
 
     if sigs.empty:
-        # Nếu đang tìm trực tiếp 1 mã mà robot chưa từng phát tín hiệu ở chế độ đó, vẫn tạo bản ghi để xem biểu đồ & SL/TP/Bollinger
         if not q_tk:
             continue
         bs = 999
@@ -397,6 +461,7 @@ for tk, df in data_map.items():
         "type": stype, "bs": bs, "sp": sig_p, "dt": ent["t"].strftime("%d/%m/%Y"),
         "pnl": pnl, "act_code": act_code, "act_label": act_label,
         "retest": f"{retest_lo:.2f} - {retest_hi:.2f}".replace(".", ","),
+        "retest_lo": retest_lo, "retest_hi": retest_hi,
         "sl_p": sl_price, "sl_pct": sl_pct_now,
         "tp_zone": f"{tp_lo:.2f} - {tp_hi:.2f}".replace(".", ","),
         "tp_peak": tp_peak, "tp_pct": tp_pct_now,
@@ -451,12 +516,12 @@ if rows:
             f"</tr>"
         )
     st.markdown(html + "</tbody></table></div>", unsafe_allow_html=True)
-    st.caption("Cột 'Chốt Lời (Đỉnh bán)' tính theo vùng đỉnh cũ/râu nến bị xả gần nhất. Cột 'Bollinger' tự cảnh báo khi giá chạm dải trên/dưới khung Ngày, Tuần, Tháng.")
 
     st.markdown("---")
-    sel = st.selectbox("🔍 Chọn mã để mở biểu đồ IchiSmart Pro & Dải Bollinger:", [x["tk"] for x in rows])
+    sel = st.selectbox("🔍 Chọn mã để mở biểu đồ IchiSmart Pro & Bảng Thống Kê Chi Tiết:", [x["tk"] for x in rows])
     ch = next(x for x in rows if x["tk"] == sel)
-    df_c, trs = ch["df"].tail(130).copy(), ch["trs"]
+    df_full = ch["df"]
+    df_c, trs = df_full.tail(130).copy(), ch["trs"]
     c_pnl = sum(t["pnl"] for t in trs)
     o_pnl = ch["pnl"] if ch["type"] == "MUA" else 0.0
     t_pnl = c_pnl + o_pnl
@@ -467,7 +532,7 @@ if rows:
     k3.markdown(f"<div class='kpi'><div class='kpi-t'>Giá Bán Cắt Lỗ (SL)</div><div class='kpi-v r'>{vn(ch['sl_p'], 2)}</div><div class='kpi-s'>Rủi ro từ giá hiện tại: {vn(ch['sl_pct'], 1)}%</div></div>", unsafe_allow_html=True)
     k4.markdown(f"<div class='kpi'><div class='kpi-t'>Chốt Lời (Đỉnh bị bán gần nhất)</div><div class='kpi-v' style='color:#1D4ED8'>{ch['tp_zone']}</div><div class='kpi-s'>Dư địa tới đỉnh bán: +{vn(ch['tp_pct'], 1)}%</div></div>", unsafe_allow_html=True)
 
-    c_left, c_right = st.columns([3.1, 1.2])
+    c_left, c_right = st.columns([2.9, 1.45])
     with c_left:
         fig = go.Figure()
         reg_s, t_s, s_i = df_c[f"reg_{mk}"].values, df_c["t"].values, 0
@@ -495,35 +560,116 @@ if rows:
         buys, sells = df_c[df_c[f"sig_{mk}"] == "MUA"], df_c[df_c[f"sig_{mk}"] == "BÁN"]
         fig.add_trace(go.Scatter(x=buys["t"], y=buys["l"] * 0.985, mode="markers+text", text=["MUA " + str(round(x, 2)) for x in buys["c"]], textposition="bottom center", marker=dict(symbol="triangle-up", size=10, color="#10B981"), name="MUA"))
         fig.add_trace(go.Scatter(x=sells["t"], y=sells["h"] * 1.015, mode="markers+text", text=["BÁN " + str(round(x, 2)) for x in sells["c"]], textposition="top center", marker=dict(symbol="triangle-down", size=10, color="#EF4444"), name="BÁN"))
-        fig.update_layout(height=480, margin=dict(l=10, r=10, t=20, b=10), xaxis_rangeslider_visible=False, plot_bgcolor="#FFF", paper_bgcolor="#FFF", legend=dict(orientation="h", y=1.06))
+        fig.update_layout(height=580, margin=dict(l=10, r=10, t=20, b=10), xaxis_rangeslider_visible=False, plot_bgcolor="#FFF", paper_bgcolor="#FFF", legend=dict(orientation="h", y=1.05))
         st.plotly_chart(fig, use_container_width=True)
 
     with c_right:
-        st.markdown(f"<div class='{'sbox' if ch['type'] == 'MUA' else 'sbox-r'}'><div style='font-size:.8rem;opacity:.9'>Trạng thái ({ch['act_label']})</div><div style='font-size:1.25rem;font-weight:700'>ĐANG {ch['type']} @ {vn(ch['sp'], 2)}</div><div style='font-size:.78rem;margin-top:3px'>Từ {ch['dt']} ({vn(ch['pnl'], 2, '+' if ch['pnl'] >= 0 else '')}%)</div></div>", unsafe_allow_html=True)
-        lr = ch["df"].iloc[-1]
-        st_d = bb_touch_status(lr["h"], lr["l"], lr["c"], lr["bb_u_d"], lr["bb_l_d"], "Ngày")
-        st_w = bb_touch_status(lr["h"], lr["l"], lr["c"], lr["bb_u_w"], lr["bb_l_w"], "Tuần")
-        st_m = bb_touch_status(lr["h"], lr["l"], lr["c"], lr["bb_u_m"], lr["bb_l_m"], "Tháng")
+        st.markdown(f"<div class='{'sbox' if ch['type'] == 'MUA' else 'sbox-r'}'><div style='font-size:.8rem;opacity:.9'>Trạng thái ({ch['act_label']})</div><div style='font-size:1.2rem;font-weight:700'>ĐANG {ch['type']} @ {vn(ch['sp'], 2)}</div><div style='font-size:.78rem;margin-top:2px'>Từ {ch['dt']} ({vn(ch['pnl'], 2, '+' if ch['pnl'] >= 0 else '')}%)</div></div>", unsafe_allow_html=True)
+
+        lr = df_full.iloc[-1]
+        vni_txt, vni_cls, rsi_1h_txt, rsi_1h_cls = fetch_vni_and_1h(sel)
+
+        # 1. Pha TT
+        ab3_now = lr["c"] > max(lr["l1"], lr["l2"], lr["l3"])
+        bl3_now = lr["c"] < min(lr["l1"], lr["l2"], lr["l3"])
+        if ab3_now and lr["c"] > lr["cloud"]:
+            pha_txt, pha_cls = "TĂNG MẠNH (Uptrend)", "bg-grn"
+        elif bl3_now and lr["rsi"] < 42:
+            pha_txt, pha_cls = "GIẢM SÂU (Hồi)" if lr["c"] > df_full.iloc[-2]["c"] else "GIẢM SÂU", "bg-purp"
+        else:
+            pha_txt, pha_cls = "TÍCH LŨY / SIDEWAY", "bg-org"
+
+        # 2. Xác suất T+ & Dự báo dài
+        ret5 = (df_full["c"].shift(-5) - df_full["c"]) / df_full["c"] * 100
+        prob_t = int(round((ret5.dropna() > 0).mean() * 100)) if len(ret5.dropna()) > 10 else 55
+        t_plus_txt = f"{'TĂNG' if prob_t >= 50 else 'GIẢM'} T+ {prob_t if prob_t >= 50 else 100 - prob_t}% (~3-6p)"
+        t_plus_cls = "bg-grn" if prob_t >= 50 else "bg-red"
+
+        ret24 = (df_full["c"].shift(-24) - df_full["c"]) / df_full["c"] * 100
+        valid24 = ret24.dropna()
+        if len(valid24) > 10:
+            up24_prob = int(round((valid24 > 0).mean() * 100))
+            avg24 = valid24.mean()
+            if up24_prob >= 50:
+                long_txt, long_cls = f"TĂNG {up24_prob}% (~24p {avg24:+.1f}%)", "bg-grn"
+            else:
+                long_txt, long_cls = f"GIẢM {100 - up24_prob}% (~24p {avg24:+.1f}%)", "bg-red"
+        else:
+            long_txt, long_cls = "TÍCH LŨY (~24p)", "bg-slate"
+
+        # 3. Đếm tích lũy 20p
+        rng20 = (df_full["h"].tail(20).max() - df_full["l"].tail(20).min()) / df_full["l"].tail(20).min()
+        base_bars = int(((df_full["c"].tail(20) - df_full["c"].tail(20).mean()).abs() / df_full["c"].tail(20).mean() <= 0.04).sum())
+        rem_bars = max(0, 20 - base_bars)
+        acc_txt = f"Nến {base_bars}/20p | Còn ~{rem_bars}p"
+        acc_cls = "bg-org" if rng20 <= 0.12 else "bg-slate"
+
+        # 4. Vol Mã (20p)
+        vp = int(round(lr["vol_pct"])) if pd.notna(lr["vol_pct"]) else 100
+        vol_txt = f"{'Đột biến' if vp >= 130 else 'Thường'} ({vp}%)"
+        vol_cls = "bg-teal" if vp >= 130 else "bg-slate"
+
+        # 5. RSI 1D & PK
+        pk1d, cls1d = detect_rsi_div(df_full["c"], df_full["rsi"], lookback=14)
+        rsi_1d_txt = f"{lr['rsi']:.1f} | {pk1d}"
+
+        # 6. MACD
+        m_up = lr["macd"] > lr["sig"]
+        macd_txt = f"{'Tăng ▲' if m_up else 'Giảm ▼'} ({lr['macd']:.2f})"
+        macd_cls = "bg-grn" if m_up else "bg-red"
+
+        # 7. Vị thế 3 đường
+        dist_l1 = (lr["c"] - lr["l1"]) / lr["l1"] * 100 if pd.notna(lr["l1"]) else 0.0
+        if ab3_now:
+            pos3_txt, pos3_cls = f"Trên 3 đường ({dist_l1:+.1f}%)", "bg-grn"
+        elif bl3_now:
+            pos3_txt, pos3_cls = f"Dưới 3 đường ({dist_l1:+.1f}%)", "bg-red"
+        else:
+            pos3_txt, pos3_cls = f"Giữa 3 đường ({dist_l1:+.1f}%)", "bg-org"
+
+        # 8. Mây & MA200 & Chikou
+        c_cloud = "Trên Mây" if lr["c"] > lr["cloud"] else "Dưới Mây"
+        ck_ok = lr["c"] > df_full["c"].iloc[-26] if len(df_full) >= 26 else True
+        c_ck = "CK+" if ck_ok else "CK-"
+        c_200 = ">200" if (pd.notna(lr["ma200"]) and lr["c"] > lr["ma200"]) else "<200"
+        cloud_txt = f"{c_cloud} | {c_ck} | {c_200}"
+        cloud_cls = "bg-teal" if (lr["c"] > lr["cloud"] and ck_ok) else "bg-slate"
+
+        # 9. Cấu trúc 3 Đáy / 3 Đỉnh (1D & W/M)
+        sw_1d = analyze_swings(df_full["h"].tail(60), df_full["l"].tail(60), order=3)
+        df_idx = df_full.set_index("t")
+        df_w = df_idx.resample("W-FRI").agg({"h": "max", "l": "min"}).dropna()
+        df_m = df_idx.resample("ME").agg({"h": "max", "l": "min"}).dropna()
+        sw_w = analyze_swings(df_w["h"].tail(30), df_w["l"].tail(30), order=2)
+        sw_m = analyze_swings(df_m["h"].tail(20), df_m["l"].tail(20), order=1)
+        sw_wm = f"W: {sw_w} | M: {sw_m}"
+
+        # 10. Bollinger 3 khung
+        bb_d_st = "Trên" if lr["h"] >= lr["bb_u_d"] * 0.992 else ("Dưới" if lr["l"] <= lr["bb_l_d"] * 1.008 else "Giữa")
+        bb_w_st = "Trên" if pd.notna(lr["bb_u_w"]) and lr["h"] >= lr["bb_u_w"] * 0.992 else ("Dưới" if pd.notna(lr["bb_l_w"]) and lr["l"] <= lr["bb_l_w"] * 1.008 else "Giữa")
+        bb_m_st = "Trên" if pd.notna(lr["bb_u_m"]) and lr["h"] >= lr["bb_u_m"] * 0.992 else ("Dưới" if pd.notna(lr["bb_l_m"]) and lr["l"] <= lr["bb_l_m"] * 1.008 else "Giữa")
+        bb_row_txt = f"D: {bb_d_st} | W: {bb_w_st} | M: {bb_m_st}"
 
         st.markdown(f"""
-        <div class="info-card">
-            <b>🎯 Kế hoạch Giao dịch</b><br>
-            • <b>Canh mua LO:</b> <span class="g">{ch['retest']}</span><br>
-            • <b>Bán Chốt lời (Đỉnh cũ):</b> <span style="color:#1D4ED8;font-weight:700">{ch['tp_zone']}</span> (+{vn(ch['tp_pct'],1)}%)<br>
-            • <b>Bán Cắt lỗ (SL):</b> <span class="r">{vn(ch['sl_p'],2)}</span> ({vn(ch['sl_pct'],1)}%)
-        </div>
-        <div class="info-card">
-            <b>📏 Bollinger Đa Khung (20, 2)</b><br>
-            • {st_d}<br>
-            • {st_w}<br>
-            • {st_m}
-        </div>
-        <div class="info-card">
-            <b>📊 Thông số IchiSmart Pro</b><br>
-            • <b>65 / 129 / 234:</b> {vn(lr['l1'], 2)} / {vn(lr['l2'], 2)} / {vn(lr['l3'], 2)}<br>
-            • <b>MCDX:</b> Lập <b class="r">{int(lr['bnk'])}%</b> | Cơ <b class="warn">{int(lr['hot'])}%</b> | Cá <b class="g">{int(lr['ret'])}%</b><br>
-            • <b>RSI(14):</b> {vn(lr['rsi'], 1)} | <b>Mây:</b> {'Trên 🟢' if lr['c'] > lr['cloud'] else 'Dưới 🔴'}
-        </div>
+        <table class="stat-tbl">
+            <tr><td class="lbl">Pha TT</td><td class="val {pha_cls}">{pha_txt}</td></tr>
+            <tr><td class="lbl">Vùng Giá Mua</td><td class="val bg-teal">{ch['retest']}</td></tr>
+            <tr><td class="lbl">SL / Mục tiêu</td><td class="val bg-red">SL {vn(ch['sl_p'],2)} | TP {vn(ch['tp_peak'],2)}</td></tr>
+            <tr><td class="lbl">Xác suất T+</td><td class="val {t_plus_cls}">{t_plus_txt}</td></tr>
+            <tr><td class="lbl">Đếm Tích lũy</td><td class="val {acc_cls}">{acc_txt}</td></tr>
+            <tr><td class="lbl">Dự báo Dài</td><td class="val {long_cls}">{long_txt}</td></tr>
+            <tr><td class="lbl">Vol Mã (20p)</td><td class="val {vol_cls}">{vol_txt}</td></tr>
+            <tr><td class="lbl">Thanh khoản VNI</td><td class="val {vni_cls}">{vni_txt}</td></tr>
+            <tr><td class="lbl">MCDX Lập/Cơ/Cá</td><td class="val bg-slate">{int(lr['bnk'])}% | {int(lr['hot'])}% | {int(lr['ret'])}%</td></tr>
+            <tr><td class="lbl">RSI 1D (14)</td><td class="val {cls1d}">{rsi_1d_txt}</td></tr>
+            <tr><td class="lbl">RSI 1H (PK)</td><td class="val {rsi_1h_cls}">{rsi_1h_txt}</td></tr>
+            <tr><td class="lbl">MACD</td><td class="val {macd_cls}">{macd_txt}</td></tr>
+            <tr><td class="lbl">Vị thế 3 đường</td><td class="val {pos3_cls}">{pos3_txt}</td></tr>
+            <tr><td class="lbl">Mây & MA200</td><td class="val {cloud_cls}">{cloud_txt}</td></tr>
+            <tr><td class="lbl">3 Đáy/Đỉnh (1D)</td><td class="val bg-red">{sw_1d}</td></tr>
+            <tr><td class="lbl">3 Đáy/Đỉnh W/M</td><td class="val bg-slate">{sw_wm}</td></tr>
+            <tr><td class="lbl">Bollinger D/W/M</td><td class="val bg-blue">{bb_row_txt}</td></tr>
+        </table>
         """, unsafe_allow_html=True)
 else:
     if len(data_map) == 0:
