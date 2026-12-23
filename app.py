@@ -62,14 +62,12 @@ def calc_rsi(c, n):
 
 def calc_bb_mtf(df):
     c = df["c"]
-    # 1. Bollinger Ngày (20, 2)
     mb_d = c.rolling(20).mean()
     sd_d = c.rolling(20).std()
     df["bb_u_d"] = mb_d + 2 * sd_d
     df["bb_m_d"] = mb_d
     df["bb_l_d"] = mb_d - 2 * sd_d
 
-    # 2. Bollinger Tuần (Resample W-FRI) & Tháng (Resample ME)
     df_idx = df.set_index("t")
     c_w = df_idx["c"].resample("W-FRI").last().dropna()
     mb_w = c_w.rolling(20, min_periods=10).mean()
@@ -94,17 +92,14 @@ def calc_bb_mtf(df):
     return df_merged
 
 def find_supply_zone(df, price):
-    # Tìm đỉnh bị bán xuống gần nhất (Swing High hoặc cụm râu nến trên bị xả)
     h, l, o, c = df["h"].values, df["l"].values, df["o"].values, df["c"].values
     n = len(df)
     peaks = []
     for i in range(max(5, n - 120), n - 1):
-        # Đỉnh cục bộ 3 phiên
         if i >= 2 and i <= n - 3:
             if h[i] >= h[i-1] and h[i] >= h[i-2] and h[i] >= h[i+1] and h[i] >= h[i+2]:
                 if h[i] > price * 1.008:
                     peaks.append(h[i])
-        # Nến râu trên dài hoặc nến đỏ xả mạnh từ đỉnh
         body = abs(c[i] - o[i])
         upper_wick = h[i] - max(o[i], c[i])
         if upper_wick > body * 1.2 and h[i] > price * 1.008:
@@ -112,38 +107,23 @@ def find_supply_zone(df, price):
 
     if peaks:
         tp_near = min(peaks)
-        # Vùng bán chốt lời (-1% dưới đỉnh bị xả tới đúng đỉnh bị xả)
         tp_lo = round(tp_near * 0.99, 2)
         tp_hi = round(tp_near, 2)
         return tp_lo, tp_hi, tp_near
     else:
-        # Nếu vượt đỉnh mọi thời đại (không có đỉnh cũ), lấy mục tiêu +10% hoặc BB trên
         tp_near = round(price * 1.10, 2)
         return round(price * 1.08, 2), tp_near, tp_near
 
 def fetch_one(tk):
-    try:
-        to_t = int(datetime.now().timestamp())
-        fr_t = int((datetime.now() - timedelta(days=600)).timestamp())
-        headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
-        
-        url_tcbs = f"https://apipubaws.tcbs.com.vn/stock-insight/v1/stock/bars-long-term?ticker={tk}&type=stock&resolution=D&from={fr_t}&to={to_t}"
-        r = requests.get(url_tcbs, headers=headers, timeout=3)
-        if r.status_code == 200:
-            data = r.json().get("data", [])
-            if len(data) >= 120:
-                df = pd.DataFrame(data)
-                df["t"] = pd.to_datetime(df["tradingDate"])
-                df["o"] = pd.to_numeric(df["open"]) / 1000.0
-                df["h"] = pd.to_numeric(df["high"]) / 1000.0
-                df["l"] = pd.to_numeric(df["low"]) / 1000.0
-                df["c"] = pd.to_numeric(df["close"]) / 1000.0
-                df["v"] = pd.to_numeric(df["volume"])
-                return tk, df[["t", "o", "h", "l", "c", "v"]].sort_values("t").reset_index(drop=True)
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+    to_t = int(datetime.now().timestamp())
+    fr_t = int((datetime.now() - timedelta(days=600)).timestamp())
 
+    # Nguồn 1: VNDirect dchart (ổn định nhất cho tất cả sàn HOSE, HNX, UPCoM như PCB, CTP)
+    try:
         url_vnd = f"https://dchart-api.vndirect.com.vn/dchart/history?resolution=D&symbol={tk}&from={fr_t}&to={to_t}"
-        r2 = requests.get(url_vnd, headers=headers, timeout=3).json()
-        if r2.get("s") == "ok" and len(r2.get("c", [])) >= 120:
+        r2 = requests.get(url_vnd, headers=headers, timeout=6).json()
+        if r2.get("s") == "ok" and len(r2.get("c", [])) >= 60:
             df = pd.DataFrame({
                 "t": pd.to_datetime(r2["t"], unit="s"),
                 "o": np.array(r2["o"], float),
@@ -155,18 +135,56 @@ def fetch_one(tk):
             return tk, df
     except Exception:
         pass
+
+    # Nguồn 2: TCBS dự phòng
+    try:
+        url_tcbs = f"https://apipubaws.tcbs.com.vn/stock-insight/v1/stock/bars-long-term?ticker={tk}&type=stock&resolution=D&from={fr_t}&to={to_t}"
+        r = requests.get(url_tcbs, headers=headers, timeout=6)
+        if r.status_code == 200:
+            data = r.json().get("data", [])
+            if len(data) >= 60:
+                df = pd.DataFrame(data)
+                df["t"] = pd.to_datetime(df["tradingDate"])
+                df["o"] = pd.to_numeric(df["open"]) / 1000.0
+                df["h"] = pd.to_numeric(df["high"]) / 1000.0
+                df["l"] = pd.to_numeric(df["low"]) / 1000.0
+                df["c"] = pd.to_numeric(df["close"]) / 1000.0
+                df["v"] = pd.to_numeric(df["volume"])
+                return tk, df[["t", "o", "h", "l", "c", "v"]].sort_values("t").reset_index(drop=True)
+    except Exception:
+        pass
+
+    # Nguồn 3: SSI iBoard dự phòng
+    try:
+        from_str = (datetime.now() - timedelta(days=600)).strftime("%d/%m/%Y")
+        to_str = datetime.now().strftime("%d/%m/%Y")
+        url_ssi = f"https://iboard-api.ssi.com.vn/statistics/company/ssmi/stock-info?symbol={tk}&page=1&pageSize=450&fromDate={from_str}&toDate={to_str}"
+        r3 = requests.get(url_ssi, headers=headers, timeout=6).json()
+        items = r3.get("data", [])
+        if len(items) >= 60:
+            df = pd.DataFrame(items)
+            df["t"] = pd.to_datetime(df["tradingDate"], format="%d/%m/%Y")
+            df["o"] = pd.to_numeric(df["openPrice"]) / 1000.0
+            df["h"] = pd.to_numeric(df["highestPrice"]) / 1000.0
+            df["l"] = pd.to_numeric(df["lowestPrice"]) / 1000.0
+            df["c"] = pd.to_numeric(df["closePrice"]) / 1000.0
+            df["v"] = pd.to_numeric(df["totalMatchVol"])
+            return tk, df[["t", "o", "h", "l", "c", "v"]].sort_values("t").reset_index(drop=True)
+    except Exception:
+        pass
+
     return tk, None
 
 def compute_indicators(df):
     df = calc_bb_mtf(df)
     c, h, l, v = df["c"], df["h"], df["l"], df["v"]
     df["gtgd"] = (c * v) / 1e6
-    df["gtgd20"] = df["gtgd"].rolling(20).mean()
-    df["ma100"] = c.rolling(100, min_periods=50).mean()
-    df["ma200"] = c.rolling(200, min_periods=100).mean()
-    df["h52"] = h.rolling(250, min_periods=60).max()
+    df["gtgd20"] = df["gtgd"].rolling(20, min_periods=5).mean()
+    df["ma100"] = c.rolling(100, min_periods=30).mean()
+    df["ma200"] = c.rolling(200, min_periods=50).mean()
+    df["h52"] = h.rolling(250, min_periods=30).max()
 
-    dc = lambda n: (h.rolling(n, min_periods=min(n, 20)).max() + l.rolling(n, min_periods=min(n, 20)).min()) / 2
+    dc = lambda n: (h.rolling(n, min_periods=min(n, 15)).max() + l.rolling(n, min_periods=min(n, 15)).min()) / 2
     df["l1"], df["l2"], df["l3"] = dc(65), dc(129), dc(234)
     df["tk"], df["kj"] = dc(9), dc(26)
     df["cloud"] = np.maximum(((df["tk"] + df["kj"]) / 2).shift(25), dc(52).shift(25))
@@ -178,7 +196,7 @@ def compute_indicators(df):
     df["bnk"] = np.clip((calc_rsi(c, 50) - 50) * 2.5, 0, 100)
     df["hot"] = np.clip((df["rsi"] - 40) * 2.0, 0, 100)
     df["ret"] = np.maximum(100 - df["hot"], 0)
-    v_ma = v.rolling(20).mean()
+    v_ma = v.rolling(20, min_periods=5).mean()
 
     ab3 = (c > df["l1"]) & (c > df["l2"]) & (c > df["l3"])
     ab_c = c > df["cloud"]
@@ -230,7 +248,7 @@ def compute_indicators(df):
 @st.cache_data(ttl=900, show_spinner=False)
 def scan_all_parallel(ticker_tuple):
     results = {}
-    with ThreadPoolExecutor(max_workers=20) as ex:
+    with ThreadPoolExecutor(max_workers=12) as ex:
         for tk, df in ex.map(fetch_one, ticker_tuple):
             if df is not None:
                 results[tk] = compute_indicators(df)
@@ -295,12 +313,21 @@ def bb_touch_status(hi, lo, cl, u, l, label):
 rows = []
 for tk, df in data_map.items():
     sigs = df[df[f"sig_{mk}"] != ""]
+    last = len(df) - 1
+    cur = df.iloc[last]
+
     if sigs.empty:
-        continue
-    l_sig, last = sigs.index[-1], len(df) - 1
-    bs = last - l_sig
-    cur, ent = df.iloc[last], df.iloc[l_sig]
-    stype = ent[f"sig_{mk}"]
+        # Nếu đang tìm trực tiếp 1 mã mà robot chưa từng phát tín hiệu ở chế độ đó, vẫn tạo bản ghi để xem biểu đồ & SL/TP/Bollinger
+        if not q_tk:
+            continue
+        bs = 999
+        ent = cur
+        stype = "CHỜ"
+    else:
+        l_sig = sigs.index[-1]
+        bs = last - l_sig
+        ent = df.iloc[l_sig]
+        stype = ent[f"sig_{mk}"]
 
     if not q_tk and liq_ok and cur["gtgd"] <= 2.0:
         continue
@@ -316,14 +343,12 @@ for tk, df in data_map.items():
     wr = int(round(sum(1 for x in trs if x["pnl"] > 0) / len(trs) * 100)) if trs else 45
     price = cur["c"]
     sig_p = ent["c"]
-    pnl = (price - sig_p) / sig_p * 100
+    pnl = ((price - sig_p) / sig_p * 100) if stype != "CHỜ" else 0.0
 
-    # 1. Tính Vùng mua Re-test tối ưu
-    sup_ref = max(cur["kj"], cur["l1"]) if price >= max(cur["kj"], cur["l1"]) else cur["kj"]
+    sup_ref = max(cur["kj"], cur["l1"]) if pd.notna(cur["l1"]) and price >= max(cur["kj"], cur["l1"]) else cur["kj"]
     retest_lo = round(min(price * 0.985, max(sup_ref, price * 0.975)), 2)
     retest_hi = round(price * 0.995, 2)
 
-    # 2. Tính Giá bán Cắt lỗ (SL) chuẩn kỹ thuật (dưới đáy 10 phiên hoặc -5.5% từ giá tín hiệu/hiện tại)
     lo10_val = df["l"].tail(10).min()
     base_p = sig_p if stype == "MUA" else price
     sl_price = round(max(base_p * 0.945, lo10_val * 0.99), 2)
@@ -331,11 +356,9 @@ for tk, df in data_map.items():
         sl_price = round(price * 0.95, 2)
     sl_pct_now = ((sl_price - price) / price) * 100
 
-    # 3. Tính Giá bán Chốt lời (TP) tại vùng đỉnh gần nhất bị bán xuống
     tp_lo, tp_hi, tp_peak = find_supply_zone(df, price)
     tp_pct_now = ((tp_peak - price) / price) * 100
 
-    # 4. Kiểm tra chạm Bollinger Ngày / Tuần / Tháng
     bb_tags = []
     if pd.notna(cur["bb_u_d"]) and cur["h"] >= cur["bb_u_d"] * 0.992:
         bb_tags.append("Chạm BB Trên Ngày")
@@ -351,7 +374,6 @@ for tk, df in data_map.items():
         bb_tags.append("Chạm BB Dưới Tháng")
     bb_summary = " | ".join(bb_tags) if bb_tags else "Trong dải BB"
 
-    # Hành động tức thời
     if stype == "MUA":
         if bs == 0:
             act_code, act_label = "new", "MUA MỚI"
@@ -361,11 +383,13 @@ for tk, df in data_map.items():
             act_code, act_label = "exit", "CHỐT LỜI"
         else:
             act_code, act_label = "hold", "NẮM GIỮ"
-    else:
+    elif stype == "BÁN":
         if bs <= 2:
             act_code, act_label = "exit", "THOÁT / BÁN"
         else:
             act_code, act_label = "wait", "ĐỨNG NGOÀI"
+    else:
+        act_code, act_label = "wait", "CHƯA CÓ TÍN HIỆU"
 
     rows.append({
         "tk": tk, "p": price,
@@ -378,8 +402,8 @@ for tk, df in data_map.items():
         "tp_peak": tp_peak, "tp_pct": tp_pct_now,
         "bb_sum": bb_summary,
         "g": cur["gtgd"], "g20": cur["gtgd20"], "h52": cur["h52"],
-        "m100": (price - cur["ma100"]) / cur["ma100"] * 100,
-        "m200": (price - cur["ma200"]) / cur["ma200"] * 100,
+        "m100": (price - cur["ma100"]) / cur["ma100"] * 100 if pd.notna(cur["ma100"]) else 0.0,
+        "m200": (price - cur["ma200"]) / cur["ma200"] * 100 if pd.notna(cur["ma200"]) else 0.0,
         "wr": wr, "df": df, "trs": trs
     })
 
@@ -393,6 +417,8 @@ if rows:
         pc = "g" if r["pnl"] > 0 else ("r" if r["pnl"] < 0 else "")
         if r["type"] == "BÁN":
             bd = '<span class="b-sell">BÁN</span>'
+        elif r["type"] == "CHỜ":
+            bd = '<span class="act-wait">CHỜ</span>'
         elif mk == "hunt":
             bd = f'<span class="b-hunt">NỀN</span>{"<span class=b-new>MỚI</span>" if r["bs"] == 0 else ""}'
         else:
@@ -403,6 +429,7 @@ if rows:
         sl_html = f"{vn(r['sl_p'], 2)} ({vn(r['sl_pct'], 1)}%)"
         tp_html = f"{r['tp_zone']} (+{vn(r['tp_pct'], 1)}%)"
         bb_cls = "r" if "Trên" in r["bb_sum"] else ("g" if "Dưới" in r["bb_sum"] else "")
+        bs_txt = str(r["bs"]) if r["bs"] < 999 else "—"
 
         html += (
             f"<tr>"
@@ -411,7 +438,7 @@ if rows:
             f"<td class='{dc}'>{vn(r['d'], 2, '+' if r['d'] > 0 else '')}%</td>"
             f"<td>{bd}</td>"
             f"<td>{act_html}</td>"
-            f"<td>{r['bs']}</td>"
+            f"<td>{bs_txt}</td>"
             f"<td>{vn(r['sp'], 2).rstrip('0').rstrip(',')}</td>"
             f"<td class='retest-cell'>{retest_html}</td>"
             f"<td class='sl-cell'>{sl_html}</td>"
@@ -454,17 +481,14 @@ if rows:
                     )
                 s_i = i
 
-        # Dải Bollinger Ngày trên biểu đồ
         fig.add_trace(go.Scatter(x=df_c["t"], y=df_c["bb_u_d"], name="BB Trên (1D)", line=dict(color="rgba(59,130,246,0.45)", width=1, dash="dot")))
         fig.add_trace(go.Scatter(x=df_c["t"], y=df_c["bb_l_d"], name="BB Dưới (1D)", line=dict(color="rgba(59,130,246,0.45)", width=1, dash="dot"), fill="tonexty", fillcolor="rgba(59,130,246,0.04)"))
 
-        # Nến & Đường IchiSmart
         fig.add_trace(go.Candlestick(x=df_c["t"], open=df_c["o"], high=df_c["h"], low=df_c["l"], close=df_c["c"], name=sel, increasing_line_color="#10B981", decreasing_line_color="#EF4444"))
         fig.add_trace(go.Scatter(x=df_c["t"], y=df_c["l1"], name="Kijun 65", line=dict(color="#00897B", width=2)))
         fig.add_trace(go.Scatter(x=df_c["t"], y=df_c["l2"], name="Kijun 129", line=dict(color="#795548", width=1.2)))
         fig.add_trace(go.Scatter(x=df_c["t"], y=df_c["ma200"], name="MA200", line=dict(color="#9C27B0", width=1.8)))
 
-        # Đường ngang Cắt lỗ (Đỏ) & Chốt lời đỉnh bán gần nhất (Xanh dương)
         fig.add_hline(y=ch["sl_p"], line_dash="dash", line_color="#DC2626", annotation_text=f"Cắt lỗ {vn(ch['sl_p'],2)}", annotation_position="bottom right")
         fig.add_hline(y=ch["tp_peak"], line_dash="dash", line_color="#2563EB", annotation_text=f"Chốt lời {vn(ch['tp_peak'],2)}", annotation_position="top right")
 
@@ -503,6 +527,6 @@ if rows:
         """, unsafe_allow_html=True)
 else:
     if len(data_map) == 0:
-        st.error("Máy chủ nước ngoài đang tạm nghẽn kết nối tới sàn VN. Hãy bấm nút '↻ Cập nhật' để thử lại.")
+        st.error("Không tải được dữ liệu cho mã này từ các nguồn sàn VN. Hãy bấm nút '↻ Cập nhật' để thử lại.")
     else:
         st.info(f"Đã quét xong {len(data_map)} mã, không có mã nào khớp bộ lọc hiện tại (thử tăng số phiên từ 1 lên 3).")
