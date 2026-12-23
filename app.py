@@ -75,6 +75,22 @@ def format_bb_3tf(row):
     m_str = f"M-{fmt_bb_val(row['bb_l_m'])}/{fmt_bb_val(row['bb_u_m'])}"
     return f"{d_str}; {w_str}; {m_str}"
 
+def get_bb_touch_status(row):
+    hits_up, hits_dn = [], []
+    for tf, u_col, l_col in [("D", "bb_u_d", "bb_l_d"), ("W", "bb_u_w", "bb_l_w"), ("M", "bb_u_m", "bb_l_m")]:
+        if pd.notna(row[u_col]) and row["h"] >= row[u_col] * 0.992:
+            hits_up.append(tf)
+        elif pd.notna(row[l_col]) and row["l"] <= row[l_col] * 1.008:
+            hits_dn.append(tf)
+
+    if hits_up and hits_dn:
+        return f"Trên {'/'.join(hits_up)} | Dưới {'/'.join(hits_dn)}", "warn"
+    if hits_up:
+        return f"Chạm Trên {'/'.join(hits_up)}", "r"
+    if hits_dn:
+        return f"Chạm Dưới {'/'.join(hits_dn)}", "g"
+    return "Trong biên D/W/M", ""
+
 def calc_rsi(c, n=14):
     d = c.diff()
     up = d.where(d > 0, 0.0).ewm(alpha=1/n, adjust=False).mean()
@@ -118,7 +134,7 @@ def analyze_swings(h_s, l_s, order=3):
         p_st = "Đỉnh~"
     return f"{t_st} | {p_st}"
 
-def calc_bb_mtf(df):
+def calc_bb_and_macd_mtf(df):
     c = df["c"]
     mb_d = c.rolling(20).mean()
     sd_d = c.rolling(20).std()
@@ -127,27 +143,83 @@ def calc_bb_mtf(df):
     df["bb_l_d"] = mb_d - 2 * sd_d
 
     df_idx = df.set_index("t")
+
     c_w = df_idx["c"].resample("W-FRI").last().dropna()
     mb_w = c_w.rolling(20, min_periods=10).mean()
     sd_w = c_w.rolling(20, min_periods=10).std()
-    bb_w = pd.DataFrame({
+    macd_w = c_w.ewm(span=12, adjust=False).mean() - c_w.ewm(span=26, adjust=False).mean()
+    sig_w = macd_w.ewm(span=9, adjust=False).mean()
+    mtf_w = pd.DataFrame({
         "bb_u_w": mb_w + 2 * sd_w,
         "bb_m_w": mb_w,
-        "bb_l_w": mb_w - 2 * sd_w
+        "bb_l_w": mb_w - 2 * sd_w,
+        "macd_w_up": (macd_w > sig_w).astype(int)
     })
 
     c_m = df_idx["c"].resample("ME").last().dropna()
     mb_m = c_m.rolling(20, min_periods=6).mean()
     sd_m = c_m.rolling(20, min_periods=6).std()
-    bb_m = pd.DataFrame({
+    macd_m = c_m.ewm(span=12, adjust=False).mean() - c_m.ewm(span=26, adjust=False).mean()
+    sig_m = macd_m.ewm(span=9, adjust=False).mean()
+    mtf_m = pd.DataFrame({
         "bb_u_m": mb_m + 2 * sd_m,
         "bb_m_m": mb_m,
-        "bb_l_m": mb_m - 2 * sd_m
+        "bb_l_m": mb_m - 2 * sd_m,
+        "macd_m_up": (macd_m > sig_m).astype(int)
     })
 
-    df_merged = pd.merge_asof(df.sort_values("t"), bb_w.sort_index(), left_on="t", right_index=True, direction="backward")
-    df_merged = pd.merge_asof(df_merged, bb_m.sort_index(), left_on="t", right_index=True, direction="backward")
+    df_merged = pd.merge_asof(df.sort_values("t"), mtf_w.sort_index(), left_on="t", right_index=True, direction="backward")
+    df_merged = pd.merge_asof(df_merged, mtf_m.sort_index(), left_on="t", right_index=True, direction="backward")
     return df_merged
+
+def predict_kijun_cross(df):
+    if len(df) < 10:
+        return "Chưa đủ dữ liệu", "bg-slate"
+
+    pairs = [
+        ("65x129", "l1", "l2"),
+        ("129x234", "l2", "l3"),
+        ("65x234", "l1", "l3")
+    ]
+    candidates = []
+    for label, fast_col, slow_col in pairs:
+        s_fast = df[fast_col].tail(6).dropna()
+        s_slow = df[slow_col].tail(6).dropna()
+        if len(s_fast) < 6 or len(s_slow) < 6:
+            continue
+        diff = s_fast.values - s_slow.values
+        cur_diff = diff[-1]
+        vel = (diff[-1] - diff[0]) / 5.0
+
+        if abs(cur_diff) < 1e-6:
+            candidates.append((0, f"{label}: Đang cắt ({'Lên ▲' if vel >= 0 else 'Xuống ▼'})", "bg-grn" if vel >= 0 else "bg-red"))
+        elif cur_diff < 0 and vel > 0:
+            bars = int(np.ceil(abs(cur_diff) / vel))
+            if bars <= 25:
+                candidates.append((bars, f"{label}: ~{bars}p (Cắt lên ▲)", "bg-grn"))
+        elif cur_diff > 0 and vel < 0:
+            bars = int(np.ceil(abs(cur_diff) / abs(vel)))
+            if bars <= 25:
+                candidates.append((bars, f"{label}: ~{bars}p (Cắt xuống ▼)", "bg-red"))
+
+    if candidates:
+        candidates.sort(key=lambda x: x[0])
+        return candidates[0][1], candidates[0][2]
+
+    lr = df.iloc[-1]
+    if pd.notna(lr["l1"]) and pd.notna(lr["l2"]) and pd.notna(lr["l3"]):
+        if lr["l1"] > lr["l2"] > lr["l3"]:
+            return "Mở rộng Tăng ▲ (65>129>234)", "bg-grn"
+        if lr["l1"] < lr["l2"] < lr["l3"]:
+            return "Mở rộng Giảm ▼ (65<129<234)", "bg-red"
+    return "Đi ngang (Chưa cắt <25p)", "bg-org"
+
+def fmt_vol_shares(v_avg):
+    if pd.isna(v_avg) or v_avg <= 0:
+        return "N/A"
+    if v_avg >= 1e6:
+        return f"{v_avg / 1e6:,.2f} Tr CP".replace(".", ",")
+    return f"{v_avg / 1e3:,.1f} Nghìn CP".replace(".", ",")
 
 def find_supply_zone(df, price):
     h, o, c = df["h"].values, df["o"].values, df["c"].values
@@ -262,10 +334,11 @@ def fetch_vni_and_1h(tk):
     return vni_txt, vni_cls, rsi_1h_txt, rsi_1h_cls
 
 def compute_indicators(df):
-    df = calc_bb_mtf(df)
+    df = calc_bb_and_macd_mtf(df)
     c, h, l, v = df["c"], df["h"], df["l"], df["v"]
     df["gtgd"] = (c * v) / 1e6
     df["gtgd20"] = df["gtgd"].rolling(20, min_periods=5).mean()
+    df["v_ma20"] = v.rolling(20, min_periods=5).mean()
     df["ma100"] = c.rolling(100, min_periods=30).mean()
     df["ma200"] = c.rolling(200, min_periods=50).mean()
     df["h52"] = h.rolling(250, min_periods=30).max()
@@ -282,8 +355,7 @@ def compute_indicators(df):
     df["bnk"] = np.clip((calc_rsi(c, 50) - 50) * 2.5, 0, 100)
     df["hot"] = np.clip((df["rsi"] - 40) * 2.0, 0, 100)
     df["ret"] = np.maximum(100 - df["hot"], 0)
-    v_ma = v.rolling(20, min_periods=5).mean()
-    df["vol_pct"] = (v / v_ma.replace(0, np.nan)) * 100
+    df["vol_pct"] = (v / df["v_ma20"].replace(0, np.nan)) * 100
 
     ab3 = (c > df["l1"]) & (c > df["l2"]) & (c > df["l3"])
     ab_c = c > df["cloud"]
@@ -292,10 +364,10 @@ def compute_indicators(df):
     x_mc = m_up & (~m_up.shift(1).fillna(False))
     x_kj = (c > df["kj"]) & (c.shift(1) <= df["kj"].shift(1))
 
-    rb_vip = (x_l1 | (ab3 & x_mc)) & (ab_c | (df["bnk"] >= 20)) & (v >= v_ma * 1.1)
+    rb_vip = (x_l1 | (ab3 & x_mc)) & (ab_c | (df["bnk"] >= 20)) & (v >= df["v_ma20"] * 1.1)
     rs_vip = (c < df["l1"]) & (c.shift(1) >= df["l1"].shift(1)) & (~m_up) & ((~ab_c) | (df["rsi"] < 45))
 
-    rb_t = (x_kj | ((c > df["kj"]) & x_mc)) & (c > df["tk"]) & (df["rsi"].between(48, 74)) & (v >= v_ma * 1.15)
+    rb_t = (x_kj | ((c > df["kj"]) & x_mc)) & (c > df["tk"]) & (df["rsi"].between(48, 74)) & (v >= df["v_ma20"] * 1.15)
     rs_t = (c < df["kj"]) & (c.shift(1) >= df["kj"].shift(1)) & (df["hist"] < 0)
 
     rb_ps = (c > df["tk"]) & (df["tk"] > df["kj"]) & m_up & (df["hist"] > df["hist"].shift(1))
@@ -348,7 +420,7 @@ vn_tz = timezone(timedelta(hours=7))
 now_vn = datetime.now(vn_tz).strftime("%H:%M")
 
 st.markdown("""<h3 style='color:#0284C7;margin-bottom:4px;font-weight:800'>🚀 Bộ lọc cổ phiếu • IchiSmart Pro & Bollinger MTF</h3>
-<div style='color:#2563EB;font-size:.88rem;margin-bottom:12px'>Tích hợp <b>Giá Cắt lỗ (SL)</b>, <b>Vùng Chốt lời (TP)</b>, <b>Bollinger 3 khung (D/W/M)</b> và <b>Bảng Thống Kê Chuyên Sâu</b>.</div>""", unsafe_allow_html=True)
+<div style='color:#2563EB;font-size:.88rem;margin-bottom:12px'>Tích hợp <b>Cảnh báo chạm Bollinger (D/W/M)</b>, <b>3 đường 65/129/234</b>, <b>MACD 3 khung</b> và <b>Dự báo giao cắt</b>.</div>""", unsafe_allow_html=True)
 
 c1, c2, c3, c4, _ = st.columns([1.4, 1.7, 1.5, 1.6, 3.8])
 buttons = [
@@ -435,13 +507,7 @@ for tk, df in data_map.items():
     tp_lo, tp_hi, tp_peak = find_supply_zone(df, price)
     tp_pct_now = ((tp_peak - price) / price) * 100
 
-    bb_summary = format_bb_3tf(cur)
-
-    bb_cls = ""
-    if (pd.notna(cur["bb_u_d"]) and cur["h"] >= cur["bb_u_d"] * 0.992) or        (pd.notna(cur["bb_u_w"]) and cur["h"] >= cur["bb_u_w"] * 0.992) or        (pd.notna(cur["bb_u_m"]) and cur["h"] >= cur["bb_u_m"] * 0.992):
-        bb_cls = "r"
-    elif (pd.notna(cur["bb_l_d"]) and cur["l"] <= cur["bb_l_d"] * 1.008) or          (pd.notna(cur["bb_l_w"]) and cur["l"] <= cur["bb_l_w"] * 1.008) or          (pd.notna(cur["bb_l_m"]) and cur["l"] <= cur["bb_l_m"] * 1.008):
-        bb_cls = "g"
+    bb_touch_txt, bb_cls = get_bb_touch_status(cur)
 
     if stype == "MUA":
         if bs == 0:
@@ -470,7 +536,7 @@ for tk, df in data_map.items():
         "sl_p": sl_price, "sl_pct": sl_pct_now,
         "tp_zone": f"{tp_lo:.2f} - {tp_hi:.2f}".replace(".", ","),
         "tp_peak": tp_peak, "tp_pct": tp_pct_now,
-        "bb_sum": bb_summary, "bb_cls": bb_cls,
+        "bb_touch": bb_touch_txt, "bb_cls": bb_cls,
         "g": cur["gtgd"], "g20": cur["gtgd20"], "h52": cur["h52"],
         "m100": (price - cur["ma100"]) / cur["ma100"] * 100 if pd.notna(cur["ma100"]) else 0.0,
         "m200": (price - cur["ma200"]) / cur["ma200"] * 100 if pd.notna(cur["ma200"]) else 0.0,
@@ -481,7 +547,7 @@ rows.sort(key=lambda x: (x["bs"], -x["g"]))
 vn = lambda x, d=2, s="": f"{s}{x:,.{d}f}".replace(".", ",") if pd.notna(x) else "N/A"
 
 if rows:
-    html = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Mã</th><th>Giá</th><th>% Tăng</th><th>Trạng thái</th><th>Hành động</th><th>Cách (p) ▲</th><th>Giá tín hiệu</th><th>Vùng mua Re-test</th><th>Giá Bán Cắt Lỗ</th><th>Chốt Lời (Đỉnh bán)</th><th>Bollinger (Dưới/Trên: D/W/M)</th><th>Lãi/Lỗ %</th><th>GTGD (tỷ)</th><th>% MA200</th><th>Tỉ lệ thắng</th></tr></thead><tbody>'
+    html = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Mã</th><th>Giá</th><th>% Tăng</th><th>Trạng thái</th><th>Hành động</th><th>Cách (p) ▲</th><th>Giá tín hiệu</th><th>Vùng mua Re-test</th><th>Giá Bán Cắt Lỗ</th><th>Chốt Lời (Đỉnh bán)</th><th>Chạm Bollinger (D/W/M)</th><th>Lãi/Lỗ %</th><th>GTGD (tỷ)</th><th>% MA200</th><th>Tỉ lệ thắng</th></tr></thead><tbody>'
     for r in rows:
         dc = "g" if r["d"] > 0 else ("r" if r["d"] < 0 else "")
         pc = "g" if r["pnl"] > 0 else ("r" if r["pnl"] < 0 else "")
@@ -512,7 +578,7 @@ if rows:
             f"<td class='retest-cell'>{retest_html}</td>"
             f"<td class='sl-cell'>{sl_html}</td>"
             f"<td class='tp-cell'>{tp_html}</td>"
-            f"<td class='{r['bb_cls']}'>{r['bb_sum']}</td>"
+            f"<td class='{r['bb_cls']}'>{r['bb_touch']}</td>"
             f"<td class='{pc}'>{vn(r['pnl'], 2, '+' if r['pnl'] >= 0 else '')}%</td>"
             f"<td>{vn(r['g'], 2)}</td>"
             f"<td class='{'g' if r['m200'] > 0 else 'r'}'>{vn(r['m200'], 2, '+' if r['m200'] > 0 else '')}%</td>"
@@ -554,9 +620,11 @@ if rows:
         fig.add_trace(go.Scatter(x=df_c["t"], y=df_c["bb_l_d"], name="BB Dưới (1D)", line=dict(color="rgba(59,130,246,0.45)", width=1, dash="dot"), fill="tonexty", fillcolor="rgba(59,130,246,0.04)"))
 
         fig.add_trace(go.Candlestick(x=df_c["t"], open=df_c["o"], high=df_c["h"], low=df_c["l"], close=df_c["c"], name=sel, increasing_line_color="#10B981", decreasing_line_color="#EF4444"))
-        fig.add_trace(go.Scatter(x=df_c["t"], y=df_c["l1"], name="Kijun 65", line=dict(color="#00897B", width=2)))
-        fig.add_trace(go.Scatter(x=df_c["t"], y=df_c["l2"], name="Kijun 129", line=dict(color="#795548", width=1.2)))
-        fig.add_trace(go.Scatter(x=df_c["t"], y=df_c["ma200"], name="MA200", line=dict(color="#9C27B0", width=1.8)))
+
+        fig.add_trace(go.Scatter(x=df_c["t"], y=df_c["l3"], name="Kijun 234", line=dict(color="#1E3A8A", width=3.2)))
+        fig.add_trace(go.Scatter(x=df_c["t"], y=df_c["l2"], name="Kijun 129", line=dict(color="#8D4004", width=2.2)))
+        fig.add_trace(go.Scatter(x=df_c["t"], y=df_c["l1"], name="Kijun 65", line=dict(color="#0D9488", width=1.4)))
+        fig.add_trace(go.Scatter(x=df_c["t"], y=df_c["ma200"], name="MA200", line=dict(color="#9C27B0", width=1.6, dash="dash")))
 
         fig.add_hline(y=ch["sl_p"], line_dash="dash", line_color="#DC2626", annotation_text=f"Cắt lỗ {vn(ch['sl_p'],2)}", annotation_position="bottom right")
         fig.add_hline(y=ch["tp_peak"], line_dash="dash", line_color="#2563EB", annotation_text=f"Chốt lời {vn(ch['tp_peak'],2)}", annotation_position="top right")
@@ -564,7 +632,7 @@ if rows:
         buys, sells = df_c[df_c[f"sig_{mk}"] == "MUA"], df_c[df_c[f"sig_{mk}"] == "BÁN"]
         fig.add_trace(go.Scatter(x=buys["t"], y=buys["l"] * 0.985, mode="markers+text", text=["MUA " + str(round(x, 2)) for x in buys["c"]], textposition="bottom center", marker=dict(symbol="triangle-up", size=10, color="#10B981"), name="MUA"))
         fig.add_trace(go.Scatter(x=sells["t"], y=sells["h"] * 1.015, mode="markers+text", text=["BÁN " + str(round(x, 2)) for x in sells["c"]], textposition="top center", marker=dict(symbol="triangle-down", size=10, color="#EF4444"), name="BÁN"))
-        fig.update_layout(height=580, margin=dict(l=10, r=10, t=20, b=10), xaxis_rangeslider_visible=False, plot_bgcolor="#FFF", paper_bgcolor="#FFF", legend=dict(orientation="h", y=1.05))
+        fig.update_layout(height=600, margin=dict(l=10, r=10, t=20, b=10), xaxis_rangeslider_visible=False, plot_bgcolor="#FFF", paper_bgcolor="#FFF", legend=dict(orientation="h", y=1.05))
         st.plotly_chart(fig, use_container_width=True)
 
     with c_right:
@@ -573,7 +641,6 @@ if rows:
         lr = df_full.iloc[-1]
         vni_txt, vni_cls, rsi_1h_txt, rsi_1h_cls = fetch_vni_and_1h(sel)
 
-        # 1. Pha TT
         ab3_now = lr["c"] > max(lr["l1"], lr["l2"], lr["l3"])
         bl3_now = lr["c"] < min(lr["l1"], lr["l2"], lr["l3"])
         if ab3_now and lr["c"] > lr["cloud"]:
@@ -583,7 +650,6 @@ if rows:
         else:
             pha_txt, pha_cls = "TÍCH LŨY / SIDEWAY", "bg-org"
 
-        # 2. Xác suất T+ & Dự báo dài
         ret5 = (df_full["c"].shift(-5) - df_full["c"]) / df_full["c"] * 100
         prob_t = int(round((ret5.dropna() > 0).mean() * 100)) if len(ret5.dropna()) > 10 else 55
         t_plus_txt = f"{'TĂNG' if prob_t >= 50 else 'GIẢM'} T+ {prob_t if prob_t >= 50 else 100 - prob_t}% (~3-6p)"
@@ -601,28 +667,27 @@ if rows:
         else:
             long_txt, long_cls = "TÍCH LŨY (~24p)", "bg-slate"
 
-        # 3. Đếm tích lũy 20p
         rng20 = (df_full["h"].tail(20).max() - df_full["l"].tail(20).min()) / df_full["l"].tail(20).min()
         base_bars = int(((df_full["c"].tail(20) - df_full["c"].tail(20).mean()).abs() / df_full["c"].tail(20).mean() <= 0.04).sum())
         rem_bars = max(0, 20 - base_bars)
         acc_txt = f"Nến {base_bars}/20p | Còn ~{rem_bars}p"
         acc_cls = "bg-org" if rng20 <= 0.12 else "bg-slate"
 
-        # 4. Vol Mã (20p)
         vp = int(round(lr["vol_pct"])) if pd.notna(lr["vol_pct"]) else 100
         vol_txt = f"{'Đột biến' if vp >= 130 else 'Thường'} ({vp}%)"
         vol_cls = "bg-teal" if vp >= 130 else "bg-slate"
+        avg_vol_txt = f"{fmt_vol_shares(lr['v_ma20'])} ({vn(lr['gtgd20'], 1)} tỷ)"
 
-        # 5. RSI 1D & PK
         pk1d, cls1d = detect_rsi_div(df_full["c"], df_full["rsi"], lookback=14)
         rsi_1d_txt = f"{lr['rsi']:.1f} | {pk1d}"
 
-        # 6. MACD
-        m_up = lr["macd"] > lr["sig"]
-        macd_txt = f"{'Tăng ▲' if m_up else 'Giảm ▼'} ({lr['macd']:.2f})"
-        macd_cls = "bg-grn" if m_up else "bg-red"
+        d_m_up = lr["macd"] > lr["sig"]
+        w_m_up = bool(lr["macd_w_up"] == 1) if pd.notna(lr["macd_w_up"]) else d_m_up
+        m_m_up = bool(lr["macd_m_up"] == 1) if pd.notna(lr["macd_m_up"]) else w_m_up
+        macd_3tf_txt = f"D:{'Tăng▲' if d_m_up else 'Giảm▼'} | W:{'Tăng▲' if w_m_up else 'Giảm▼'} | M:{'Tăng▲' if m_m_up else 'Giảm▼'}"
+        up_cnt = int(d_m_up) + int(w_m_up) + int(m_m_up)
+        macd_3tf_cls = "bg-grn" if up_cnt >= 2 else ("bg-red" if up_cnt == 0 else "bg-org")
 
-        # 7. Vị thế 3 đường
         dist_l1 = (lr["c"] - lr["l1"]) / lr["l1"] * 100 if pd.notna(lr["l1"]) else 0.0
         if ab3_now:
             pos3_txt, pos3_cls = f"Trên 3 đường ({dist_l1:+.1f}%)", "bg-grn"
@@ -631,7 +696,8 @@ if rows:
         else:
             pos3_txt, pos3_cls = f"Giữa 3 đường ({dist_l1:+.1f}%)", "bg-org"
 
-        # 8. Mây & MA200 & Chikou
+        cross_txt, cross_cls = predict_kijun_cross(df_full)
+
         c_cloud = "Trên Mây" if lr["c"] > lr["cloud"] else "Dưới Mây"
         ck_ok = lr["c"] > df_full["c"].iloc[-26] if len(df_full) >= 26 else True
         c_ck = "CK+" if ck_ok else "CK-"
@@ -639,7 +705,6 @@ if rows:
         cloud_txt = f"{c_cloud} | {c_ck} | {c_200}"
         cloud_cls = "bg-teal" if (lr["c"] > lr["cloud"] and ck_ok) else "bg-slate"
 
-        # 9. Cấu trúc 3 Đáy / 3 Đỉnh (1D & W/M)
         sw_1d = analyze_swings(df_full["h"].tail(60), df_full["l"].tail(60), order=3)
         df_idx = df_full.set_index("t")
         df_w = df_idx.resample("W-FRI").agg({"h": "max", "l": "min"}).dropna()
@@ -648,7 +713,6 @@ if rows:
         sw_m = analyze_swings(df_m["h"].tail(20), df_m["l"].tail(20), order=1)
         sw_wm = f"W: {sw_w} | M: {sw_m}"
 
-        # 10. Bollinger 3 khung
         bb_row_txt = format_bb_3tf(lr)
 
         st.markdown(f"""
@@ -660,12 +724,14 @@ if rows:
             <tr><td class="lbl">Đếm Tích lũy</td><td class="val {acc_cls}">{acc_txt}</td></tr>
             <tr><td class="lbl">Dự báo Dài</td><td class="val {long_cls}">{long_txt}</td></tr>
             <tr><td class="lbl">Vol Mã (20p)</td><td class="val {vol_cls}">{vol_txt}</td></tr>
+            <tr><td class="lbl">KLGD TB 1 phiên</td><td class="val bg-slate">{avg_vol_txt}</td></tr>
             <tr><td class="lbl">Thanh khoản VNI</td><td class="val {vni_cls}">{vni_txt}</td></tr>
             <tr><td class="lbl">MCDX Lập/Cơ/Cá</td><td class="val bg-slate">{int(lr['bnk'])}% | {int(lr['hot'])}% | {int(lr['ret'])}%</td></tr>
             <tr><td class="lbl">RSI 1D (14)</td><td class="val {cls1d}">{rsi_1d_txt}</td></tr>
             <tr><td class="lbl">RSI 1H (PK)</td><td class="val {rsi_1h_cls}">{rsi_1h_txt}</td></tr>
-            <tr><td class="lbl">MACD</td><td class="val {macd_cls}">{macd_txt}</td></tr>
+            <tr><td class="lbl">MACD (D/W/M)</td><td class="val {macd_3tf_cls}">{macd_3tf_txt}</td></tr>
             <tr><td class="lbl">Vị thế 3 đường</td><td class="val {pos3_cls}">{pos3_txt}</td></tr>
+            <tr><td class="lbl">Giao cắt 65/129/234</td><td class="val {cross_cls}">{cross_txt}</td></tr>
             <tr><td class="lbl">Mây & MA200</td><td class="val {cloud_cls}">{cloud_txt}</td></tr>
             <tr><td class="lbl">3 Đáy/Đỉnh (1D)</td><td class="val bg-red">{sw_1d}</td></tr>
             <tr><td class="lbl">3 Đáy/Đỉnh W/M</td><td class="val bg-slate">{sw_wm}</td></tr>
